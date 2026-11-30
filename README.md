@@ -622,6 +622,8 @@ andamio project task mint "$PROJECT_ID" --alias <your-alias> --index 1 --index 2
 
 The command reads each task's title, reward and expiration from its draft and builds the `tasks_manage` transaction itself. A task's title is its on-chain content and must be 140 characters or fewer. `--deposit-lovelace` and `--deposit-token` add funds to the project treasury in the same transaction; with neither, the treasury must already cover the rewards. Add `--dry-run` to print the body without building anything.
 
+A task record is linked to its task on chain only by its task hash. After signing and before submitting, the command sets each task's hash and approves it, so the minted task shows on its record. If any task's hash cannot be set, nothing is submitted and the command names each failed task. Tasks whose hash was set are APPROVED, and running the same command again mints them.
+
 ## Networks
 
 The CLI works with two Cardano networks. Start on preprod for development.
