@@ -68,20 +68,24 @@ andamio project owner list
 
 ## Task Status Lifecycle
 
-Tasks move through these states:
+A task's status is stored only while the task is off chain. Once it is minted,
+the API reads its status from chain.
 
 ```
-DRAFT --> PENDING_TX --> ON_CHAIN
-                              ↓ (if removed via tasks_manage)
-                          CANCELLED
+DRAFT <--> APPROVED --(tasks_manage mints it)--> ON_CHAIN --> EXPIRED
 ```
 
 | Status | Editable? | Meaning |
 |--------|-----------|---------|
 | **DRAFT** | Yes | Created off-chain. Can be updated or deleted via CLI. |
-| **PENDING_TX** | No | `tasks_manage` TX submitted, awaiting confirmation. |
-| **ON_CHAIN** | No | Minted on-chain and confirmed. Immutable. |
-| **CANCELLED** | No | Removed on-chain via `tasks_manage`. Reward returned to treasury. |
+| **APPROVED** | No | Holds its task hash, ready to mint. `project task mint` approves each task it mints, with its hash. |
+| **ON_CHAIN** | No | Minted on-chain. Read from chain. Immutable. |
+| **EXPIRED** | No | On chain and past its expiration. Read from chain. |
+
+A task record is linked to its task on chain only by its task hash, set with
+`POST /v2/project/manager/tasks/batch-status` (`status: APPROVED` with
+`set_task_hash`). Moving a task back to DRAFT keeps its hash. A task on chain
+cannot return to DRAFT or change its hash.
 
 Import skips non-DRAFT tasks with a status-specific message.
 
@@ -146,7 +150,9 @@ andamio project task mint <project-id> \
   --skey ./payment.skey
 ```
 
-The command reads each DRAFT task's title, reward and expiration from its draft and builds the `tasks_manage` body itself. A task's title is its on-chain content and must be 140 characters or fewer; a task that is not DRAFT, or whose expiration has passed, is refused. Each reward token's on-chain asset name is looked up in the token registry (`andamio token list`); a token missing from the registry, or matching more than one entry, is refused rather than guessed. `--deposit-lovelace` and `--deposit-token` set what your wallet adds to the project treasury in the same transaction. With neither, nothing is deposited and the treasury must already cover the rewards. `--dry-run` prints the body without building anything. The command runs the same build, sign, submit, register and poll lifecycle as `tx run`.
+The command reads each DRAFT task's title, reward and expiration from its draft and builds the `tasks_manage` body itself. A task's title is its on-chain content and must be 140 characters or fewer; a task whose expiration has passed is refused. Each reward token's on-chain asset name is looked up in the token registry (`andamio token list`); a token missing from the registry, or matching more than one entry, is refused rather than guessed. `--deposit-lovelace` and `--deposit-token` set what your wallet adds to the project treasury in the same transaction. With neither, nothing is deposited and the treasury must already cover the rewards. `--dry-run` prints the body without building anything. The command runs the same build, sign, submit, register and poll lifecycle as `tx run`.
+
+After signing and before submitting, the command sets each task's hash and approves it through `tasks/batch-status`, which links the task record to the task it mints. The API answers each task on its own: if any task's hash cannot be set, nothing is submitted and the command names each failed task with the API's reason. Tasks whose hash was set are APPROVED; run the same command again once the failures are fixed. An APPROVED task is minted only when the hash it holds is the one its data produces; a task already on chain is refused.
 
 To write the body by hand instead, use `tx run`:
 
@@ -171,22 +177,21 @@ andamio project task delete <task-index> --project-id <project-id>
 
 ## Task Commitment Lifecycle
 
-Task commitments track a contributor's progress on a task. They use different status names and transitions from course assignment commitments.
+Task commitments track a contributor's progress on a task. They use different status names from course assignment commitments. The API reads a commitment's status from chain, so commitment lists include accepted, rewarded and left rows.
 
 ```
-DRAFT → PENDING_TX_COMMIT → COMMITTED
-                                 → PENDING_TX_SUBMIT → COMMITTED  (evidence update)
-                                 → PENDING_TX_ASSESS → ACCEPTED / REFUSED / DENIED
-                                 → PENDING_TX_LEAVE  → ABANDONED
-ACCEPTED → PENDING_TX_CLAIM → REWARDED
-REFUSED  → PENDING_TX_SUBMIT → COMMITTED  (resubmit)
+DRAFT → COMMITTED                    (evidence submitted on chain)
+COMMITTED → ACCEPTED / REFUSED / DENIED   (manager assessment)
+COMMITTED → ABANDONED                (contributor left)
+ACCEPTED → REWARDED                  (credential claim, or a later submission)
+REFUSED  → COMMITTED                 (resubmit)
 ```
 
-**Key difference from course assignments:** Task commitments have a `PENDING_TX_SUBMIT` status for evidence updates. Course assignments do not — they reuse the commit TX for resubmission.
+`DRAFT` is evidence saved but not yet submitted on chain.
 
 Terminal states (no further transitions):
 - **REWARDED** — credential NFT claimed, task reward distributed from escrow
-- **ABANDONED** — contributor left voluntarily
+- **ABANDONED** — contributor left the task
 - **DENIED** — manager permanently expelled the contributor; treasury assets clawed back
 
 Assessment outcomes: `accept` (leads to REWARDED via claim), `refuse` (can resubmit), `deny` (permanent expulsion, terminal).

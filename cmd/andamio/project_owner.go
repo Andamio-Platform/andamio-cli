@@ -30,16 +30,15 @@ var projectOwnerListCmd = &cobra.Command{
 }
 
 var projectOwnerCreateCmd = &cobra.Command{
-	Use:   "create",
-	Short: "Create a new project",
-	Long: `Create a new off-chain project record.
-
-For on-chain project creation, use: andamio tx run /v2/tx/instance/owner/project/create
-Then register the project with: andamio project owner register
+	Use:        "create",
+	Short:      "Deprecated: use 'project owner register'",
+	Deprecated: "the Andamio API no longer serves the project create route. This command now registers the project, as 'andamio project owner register' does, and --pending-tx-hash is ignored",
+	Long: `Deprecated. Registers a project that already exists on-chain, exactly as
+'andamio project owner register' does. Kept so existing scripts keep working;
+use 'register' instead.
 
 Examples:
-  andamio project owner create --project-id abc123 --pending-tx-hash tx123 --title "Community Development"
-  andamio project owner create --project-id abc123 --pending-tx-hash tx123 --description "Build things" --public`,
+  andamio project owner register --project-id abc123 --title "Community Development"`,
 	RunE: runProjectOwnerCreate,
 }
 
@@ -86,8 +85,8 @@ func init() {
 	projectOwnerCreateCmd.Flags().String("video-url", "", "Project video URL")
 	projectOwnerCreateCmd.Flags().String("category", "", "Project category")
 	projectOwnerCreateCmd.Flags().Bool("public", false, "Make project publicly visible")
-	projectOwnerCreateCmd.Flags().String("pending-tx-hash", "", "Transaction hash of the pending on-chain creation (required)")
-	projectOwnerCreateCmd.MarkFlagRequired("pending-tx-hash")
+	projectOwnerCreateCmd.Flags().String("pending-tx-hash", "", "Ignored")
+	projectOwnerCreateCmd.Flags().MarkDeprecated("pending-tx-hash", "the Andamio API no longer takes it; it is ignored")
 
 	// update flags
 	projectOwnerUpdateCmd.Flags().String("project-id", "", "Project ID (required)")
@@ -111,64 +110,11 @@ func init() {
 	projectOwnerRegisterCmd.Flags().Bool("public", false, "Make project publicly visible")
 }
 
+// runProjectOwnerCreate keeps the deprecated create command working: the
+// Andamio API removed the project create route, and register takes the same
+// metadata for a project that exists on-chain.
 func runProjectOwnerCreate(cmd *cobra.Command, args []string) error {
-	projectID, _ := cmd.Flags().GetString("project-id")
-	title, _ := cmd.Flags().GetString("title")
-	description, _ := cmd.Flags().GetString("description")
-	imageURL, _ := cmd.Flags().GetString("image-url")
-	videoURL, _ := cmd.Flags().GetString("video-url")
-	category, _ := cmd.Flags().GetString("category")
-	isPublic, _ := cmd.Flags().GetBool("public")
-	pendingTxHash, _ := cmd.Flags().GetString("pending-tx-hash")
-	isJSON := output.GetFormat() == output.FormatJSON
-
-	payload := map[string]interface{}{
-		"project_id":      projectID,
-		"pending_tx_hash": pendingTxHash,
-	}
-	if title != "" {
-		payload["title"] = title
-	}
-	if description != "" {
-		payload["description"] = description
-	}
-	if imageURL != "" {
-		payload["image_url"] = imageURL
-	}
-	if videoURL != "" {
-		payload["video_url"] = videoURL
-	}
-	if category != "" {
-		payload["category"] = category
-	}
-	if cmd.Flags().Changed("public") {
-		payload["is_public"] = isPublic
-	}
-
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-
-	if !isJSON {
-		fmt.Fprintf(os.Stderr, "Creating project: %s\n", projectID)
-	}
-
-	c := client.New(cfg)
-	var resp map[string]interface{}
-	if err := c.Post(cmd.Context(), "/api/v2/project/owner/project/create", payload, &resp); err != nil {
-		return fmt.Errorf("failed to create project: %w", err)
-	}
-
-	if isJSON {
-		return output.PrintJSON(resp)
-	}
-
-	fmt.Fprintf(os.Stderr, "Project created.\n")
-	if id, ok := resp["project_id"].(string); ok {
-		fmt.Printf("project_id: %s\n", id)
-	}
-	return nil
+	return registerProject(cmd, false)
 }
 
 func runProjectOwnerUpdate(cmd *cobra.Command, args []string) error {
@@ -233,6 +179,12 @@ func runProjectOwnerUpdate(cmd *cobra.Command, args []string) error {
 }
 
 func runProjectOwnerRegister(cmd *cobra.Command, args []string) error {
+	return registerProject(cmd, true)
+}
+
+// registerProject posts the project's metadata to the register route. Only
+// register requires a title; the deprecated create never did.
+func registerProject(cmd *cobra.Command, requireTitle bool) error {
 	projectID, _ := cmd.Flags().GetString("project-id")
 	isJSON := output.GetFormat() == output.FormatJSON
 
@@ -243,10 +195,12 @@ func runProjectOwnerRegister(cmd *cobra.Command, args []string) error {
 		payload["tx_hash"] = v
 	}
 	title, _ := cmd.Flags().GetString("title")
-	if title == "" {
+	if title == "" && requireTitle {
 		return fmt.Errorf("--title must not be empty")
 	}
-	payload["title"] = title
+	if title != "" {
+		payload["title"] = title
+	}
 	if v, _ := cmd.Flags().GetString("description"); v != "" {
 		payload["description"] = v
 	}

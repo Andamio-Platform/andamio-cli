@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -20,6 +21,10 @@ const (
 	tasksManageEndpoint = "/v2/tx/project/manager/tasks/manage"
 	tasksManageTxType   = "tasks_manage"
 
+	// taskBatchStatusPath sets a task's hash and moves it between DRAFT and
+	// APPROVED.
+	taskBatchStatusPath = "/api/v2/project/manager/tasks/batch-status"
+
 	// maxProjectContentLength is the on-chain cap on a task's project_content,
 	// which is its title.
 	maxProjectContentLength = 140
@@ -37,8 +42,16 @@ reads each task's title, reward and expiration from its draft and builds the
 tasks_manage transaction body itself.
 
 Each task's on-chain project_content is its title as stored, which must be 140
-characters or fewer. Only DRAFT tasks can be minted, and a task whose
-expiration has passed is refused.
+characters or fewer. A task whose expiration has passed is refused.
+
+A task record is linked to the task minted on chain only by its task hash. The
+command computes each task's hash and, after signing and before submitting,
+sets it on the record and approves the task (POST
+/v2/project/manager/tasks/batch-status, status APPROVED with set_task_hash).
+If any task's hash cannot be set, nothing is submitted and the command names
+each failed task with the API's reason. Tasks whose hash was set are APPROVED;
+run the same command again once the failures are fixed. An APPROVED task is
+minted only when the hash it holds is the one its data produces.
 
 A reward token's on-chain asset name is looked up in the token registry by
 policy id and name. A token missing from the registry, or matching more than
@@ -103,6 +116,9 @@ type MintTaskSummary struct {
 	TaskIndex      int    `json:"task_index"`
 	TaskHash       string `json:"task_hash"`
 	LovelaceAmount int64  `json:"lovelace_amount"`
+	// SetTaskHash is true when the record does not yet hold TaskHash as an
+	// APPROVED task, so the command sets it before submitting.
+	SetTaskHash bool `json:"set_task_hash"`
 }
 
 // mintTaskAsset is one native asset of a draft task reward.
@@ -125,6 +141,7 @@ type mintTaskAsset struct {
 type mintTaskSource struct {
 	Index           int
 	Status          string
+	StoredHash      string // the record's task_hash; empty when it has none
 	Title           string
 	ExpirationPosix int64 // milliseconds
 	LovelaceAmount  int64
@@ -160,12 +177,12 @@ func buildManageTasksBody(alias, projectID, contributorStateID string, tasks []m
 	summaries := make([]MintTaskSummary, 0, len(tasks))
 
 	for _, t := range tasks {
-		if !strings.EqualFold(t.Status, "DRAFT") {
+		if !isMintableTaskStatus(t.Status) {
 			status := t.Status
 			if status == "" {
 				status = "unknown"
 			}
-			return manageTasksBody{}, nil, fmt.Errorf("task %d is %s; only DRAFT tasks can be minted", t.Index, status)
+			return manageTasksBody{}, nil, fmt.Errorf("task %d is %s; only DRAFT tasks, and APPROVED tasks holding their task hash, can be minted", t.Index, status)
 		}
 		if t.Title == "" {
 			return manageTasksBody{}, nil, fmt.Errorf("task %d has no title, which is its on-chain content", t.Index)
@@ -212,7 +229,17 @@ func buildManageTasksBody(alias, projectID, contributorStateID string, tasks []m
 		if err != nil {
 			return manageTasksBody{}, nil, fmt.Errorf("task %d: %w", t.Index, err)
 		}
-		summaries = append(summaries, MintTaskSummary{TaskIndex: t.Index, TaskHash: hash, LovelaceAmount: t.LovelaceAmount})
+		// An APPROVED task was approved with its hash, by this command or
+		// another client. Mint it only when that hash is the one its data
+		// produces: otherwise the minted task could not be linked to it.
+		approved := strings.EqualFold(t.Status, "APPROVED")
+		if approved && t.StoredHash == "" {
+			return manageTasksBody{}, nil, fmt.Errorf("task %d is APPROVED but holds no task hash, so the minted task could not be linked to it", t.Index)
+		}
+		if approved && !strings.EqualFold(t.StoredHash, hash) {
+			return manageTasksBody{}, nil, fmt.Errorf("task %d is APPROVED with task hash %s, but its data hashes to %s. Minting it would create a task its record does not match", t.Index, t.StoredHash, hash)
+		}
+		summaries = append(summaries, MintTaskSummary{TaskIndex: t.Index, TaskHash: hash, LovelaceAmount: t.LovelaceAmount, SetTaskHash: !approved})
 	}
 	return body, summaries, nil
 }
@@ -275,6 +302,7 @@ func taskSourceFromItem(item map[string]interface{}) (mintTaskSource, bool) {
 	}
 	src := mintTaskSource{Index: int(idx)}
 	src.Status, _ = item["task_status"].(string)
+	src.StoredHash, _ = item["task_hash"].(string)
 	if content, ok := item["content"].(map[string]interface{}); ok {
 		src.Title, _ = content["title"].(string)
 	}
@@ -321,13 +349,13 @@ func taskSourceFromItem(item map[string]interface{}) (mintTaskSource, bool) {
 // id and decoded name. It refuses rather than guesses: no match or more than
 // one distinct hex for a token is an error, and so is a hex name that does
 // not decode. An empty display name is refused too: it would match any
-// policy-only entry under that policy. Tasks that are not DRAFT are skipped,
-// since the build refuses them with a clearer message.
+// policy-only entry under that policy. Tasks that cannot be minted are
+// skipped, since the build refuses them with a clearer message.
 // registryWarning is the registry's degraded-read warning, if any.
 func resolveTaskAssetNames(sources []mintTaskSource, registry []interface{}, registryWarning string) error {
 	for si := range sources {
 		t := &sources[si]
-		if !strings.EqualFold(t.Status, "DRAFT") {
+		if !isMintableTaskStatus(t.Status) {
 			continue
 		}
 		for ai := range t.Assets {
@@ -447,7 +475,7 @@ func runProjectTaskMint(cmd *cobra.Command, args []string) error {
 
 	needsRegistry := false
 	for _, src := range sources {
-		if !strings.EqualFold(src.Status, "DRAFT") {
+		if !isMintableTaskStatus(src.Status) {
 			continue
 		}
 		for _, a := range src.Assets {
@@ -500,5 +528,91 @@ func runProjectTaskMint(cmd *cobra.Command, args []string) error {
 			fmt.Fprintf(os.Stderr, "  task %d: task_hash %s\n", s.TaskIndex, s.TaskHash)
 		}
 	}
-	return runManageTx(cmd, cfg, c, tasksManageEndpoint, tasksManageTxType, proj.ProjectID, body, "Tasks minted.")
+	var setHashes func(context.Context) error
+	if items := taskHashItems(summaries); len(items) > 0 {
+		setHashes = func(ctx context.Context) error {
+			if err := setTaskHashes(ctx, c, proj.ProjectID, proj.ContributorStateID, items); err != nil {
+				return err
+			}
+			if !isJSON {
+				fmt.Fprintf(os.Stderr, "  \u2713 Set the task hash of %d task(s) and approved them\n", len(items))
+			}
+			return nil
+		}
+	}
+	return runManageTx(cmd, cfg, c, tasksManageEndpoint, tasksManageTxType, proj.ProjectID, body, setHashes, "Tasks minted.")
+}
+
+// isMintableTaskStatus reports whether task mint takes a task in this status:
+// a DRAFT, or an APPROVED task, which buildManageTasksBody mints only when its
+// stored hash matches its data.
+func isMintableTaskStatus(status string) bool {
+	return strings.EqualFold(status, "DRAFT") || strings.EqualFold(status, "APPROVED")
+}
+
+// taskHashItem is one entry of the batch-status request's tasks list.
+type taskHashItem struct {
+	Index       int    `json:"index"`
+	Status      string `json:"status"`
+	SetTaskHash string `json:"set_task_hash"`
+}
+
+// taskHashItems lists the tasks whose hash the command sets before
+// submitting: every task of the mint not already APPROVED with its hash.
+func taskHashItems(summaries []MintTaskSummary) []taskHashItem {
+	var items []taskHashItem
+	for _, s := range summaries {
+		if s.SetTaskHash {
+			items = append(items, taskHashItem{Index: s.TaskIndex, Status: "APPROVED", SetTaskHash: s.TaskHash})
+		}
+	}
+	return items
+}
+
+// setTaskHashes sets each task's hash and approves it through the manager
+// batch-status route, the only way to link a task record to its task on chain.
+//
+// The route answers 200 with one result per task in request order, and writes
+// every task it can: a task it refuses fails on its own (success false, with
+// an error). Any failed task is an error naming each one, so the caller
+// submits nothing.
+func setTaskHashes(ctx context.Context, c *client.Client, projectID, contributorStateID string, items []taskHashItem) error {
+	payload := map[string]interface{}{
+		"contributor_state_id": contributorStateID,
+		"tasks":                items,
+	}
+	var resp map[string]interface{}
+	if err := c.Post(ctx, taskBatchStatusPath, payload, &resp); err != nil {
+		return fmt.Errorf("failed to set task hashes: %w", err)
+	}
+	results, ok := resp["results"].([]interface{})
+	if !ok {
+		if data, isMap := resp["data"].(map[string]interface{}); isMap {
+			results, ok = data["results"].([]interface{})
+		}
+	}
+	if !ok || len(results) != len(items) {
+		return fmt.Errorf("failed to set task hashes: the API answered %d result(s) for %d task(s), so which tasks were approved is unknown; nothing was submitted. Check with: andamio project task list %s", len(results), len(items), projectID)
+	}
+
+	var failed []string
+	for i, raw := range results {
+		r, _ := raw.(map[string]interface{})
+		if success, _ := r["success"].(bool); success {
+			continue
+		}
+		reason, _ := r["error"].(string)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		failed = append(failed, fmt.Sprintf("  task %d: %s", items[i].Index, reason))
+	}
+	if len(failed) == 0 {
+		return nil
+	}
+	msg := fmt.Sprintf("the task hash of %d of %d task(s) could not be set, so nothing was submitted:\n%s", len(failed), len(items), strings.Join(failed, "\n"))
+	if set := len(items) - len(failed); set > 0 {
+		msg += fmt.Sprintf("\nThe other %d task(s) are now APPROVED with their hash; run the same command again to mint them once the failures are fixed", set)
+	}
+	return fmt.Errorf("%s", msg)
 }

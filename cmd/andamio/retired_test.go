@@ -323,16 +323,10 @@ type retiredRouteAllowance struct {
 	Reason string
 }
 
-var retiredRouteAllowances = []retiredRouteAllowance{
-	{
-		File:  "tx_lifecycle.go",
-		Route: "/project/contributor/",
-		Reason: "extractTaskHash resolves registration metadata for tx run's " +
-			"project_credential_claim, which survives 1.0 because tx run is generic. " +
-			"Dropping it degrades the lookup to the task-list fallback, which picks " +
-			"the wrong task on any multi-task project.",
-	},
-}
+// No call site needs one at present. tx_lifecycle.go held the last: it read
+// the contributor commitments to guess a credential claim's task, which the
+// Andamio API no longer needs and which could name the wrong task.
+var retiredRouteAllowances = []retiredRouteAllowance{}
 
 // No source file may call an API route belonging to the retired surface unless
 // it carries an explicit allowance above.
