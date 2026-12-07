@@ -60,22 +60,30 @@ andamio tx run /v2/tx/instance/owner/course/create \
   --body '{"alias":"<your-alias>"}' \
   --skey ./payment.skey \
   --tx-type course_create \
-  --instance-id <course-id>
+  --instance-id <course-id> \
+  --metadata title="My Course" \
+  --metadata description="What the course teaches"
 ```
 
 The build response includes the `course_id`. Save it -- every subsequent command references it.
 
+`tx run` registers the transaction with the API, so the API writes the course record when the transaction confirms, with the `title`, `description` and `image_url` passed as `--metadata`. There is no separate register step.
+
 **Verify**: Wait for `state: updated` in the poll output, confirming both chain and DB are in sync.
 
-### Step 2: Register course in the database
+### Step 2: Set the rest of the course metadata (optional)
 
-Create the off-chain course record with metadata:
+Change the title or description, or set what `--metadata` does not carry:
 
 ```bash
-andamio course owner register --course-id <course-id> --title "My Course"
+andamio course owner update --course-id <course-id> \
+  --video-url "https://example.com/video.mp4" \
+  --public
 ```
 
-Optional flags: `--description`, `--image-url`, `--video-url`, `--category`, `--public`.
+Flags: `--title`, `--description`, `--image-url`, `--video-url`, `--public`, `--live`. Only flags you include are sent.
+
+`course owner register` is for recovery only: a course that exists on-chain but whose creation transaction was never registered with the API, or whose pending record expired. After `tx run` it answers 409 (already registered).
 
 **Verify**: Confirm the course exists:
 
@@ -483,8 +491,8 @@ Recommended sequence for creating a course with modules:
 
 | Step | Command | Result |
 |------|---------|--------|
-| 1 | `tx run .../course/create` | Course minted on-chain, DB record created |
-| 2 | `course owner register` | Course metadata stored in DB |
+| 1 | `tx run .../course/create --metadata title=...` | Course minted on-chain, DB record created with its title |
+| 2 | `course owner update` (optional) | Remaining course metadata stored in DB |
 | 3 | Prepare `outline.md`, `lesson-N.md` files | Local content ready |
 | 4 | `course import --create` | DRAFT module in DB with SLT hash |
 | 5 | `tx run .../modules/manage` | Modules minted on-chain, read as ON_CHAIN once indexed |
