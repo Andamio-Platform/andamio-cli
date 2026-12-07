@@ -56,15 +56,20 @@ Examples:
 
 var courseOwnerRegisterCmd = &cobra.Command{
 	Use:   "register",
-	Short: "Register an on-chain course with off-chain metadata",
-	Long: `Register a course that has been created on-chain. Links the on-chain record
-to off-chain metadata (title, description, etc.).
+	Short: "Register an on-chain course that has no off-chain record (recovery)",
+	Long: `Register a course that exists on-chain but has no off-chain record. This is
+for recovery only: a course whose creation transaction was never registered
+with the Andamio API, or whose pending record expired.
+
+'tx run' registers the creation transaction, so the API writes the course
+record when it confirms. Register then answers 409 (already registered).
 
 Typical flow:
-  1. andamio tx run /v2/tx/instance/owner/course/create --body '...' --skey ... --tx-type course_create
-  2. andamio course owner register --course-id <id>
+  1. andamio tx run /v2/tx/instance/owner/course/create --body '...' --skey ... --tx-type course_create \
+       --metadata title="My Course" --metadata description="..."
+  2. andamio course owner update --course-id <id> --public
 
-Examples:
+Recovery examples:
   andamio course owner register --course-id <id> --title "My Course"
   andamio course owner register --course-id <id> --title "My Course" --public`,
 	RunE: runCourseOwnerRegister,
