@@ -55,15 +55,20 @@ Examples:
 
 var projectOwnerRegisterCmd = &cobra.Command{
 	Use:   "register",
-	Short: "Register an on-chain project with off-chain metadata",
-	Long: `Register a project that has been created on-chain. Links the on-chain record
-to off-chain metadata (title, description, etc.).
+	Short: "Register an on-chain project that has no off-chain record (recovery)",
+	Long: `Register a project that exists on-chain but has no off-chain record. This is
+for recovery only: a project whose creation transaction was never registered
+with the Andamio API, or whose pending record expired.
+
+'tx run' registers the creation transaction, so the API writes the project
+record when it confirms. Register then answers 409 (already registered).
 
 Typical flow:
-  1. andamio tx run /v2/tx/instance/owner/project/create --body '...' --skey ... --tx-type project_create
-  2. andamio project owner register --project-id <id>
+  1. andamio tx run /v2/tx/instance/owner/project/create --body '...' --skey ... --tx-type project_create \
+       --metadata title="My Project" --metadata description="..."
+  2. andamio project owner update --project-id <id> --public
 
-Examples:
+Recovery examples:
   andamio project owner register --project-id <id> --title "My Project"
   andamio project owner register --project-id <id> --title "My Project" --public`,
 	RunE: runProjectOwnerRegister,

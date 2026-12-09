@@ -325,6 +325,9 @@ func importModule(p ImportParams) (*ImportResult, error) {
 	if err := checkSilentSLTFailure(p.DryRun, sltsLocked, existing.SLTCount, len(data.SLTs), changes); err != nil {
 		return nil, err
 	}
+	if err := checkAddedSLTsCreated(p.DryRun, sltsLocked, existing.SLTCount, len(data.SLTs), changes); err != nil {
+		return nil, err
+	}
 
 	return &ImportResult{
 		CourseID:       p.CourseID,
@@ -379,6 +382,25 @@ func checkSilentSLTFailure(dryRun, sltsLocked bool, existingSLTCount, newSLTCoun
 			"if the module is truly fresh, verify it was created via 'andamio course create-module' (which seeds SLTs correctly) "+
 			"rather than a raw curl to /course-module/create",
 		newSLTCount)
+}
+
+// checkAddedSLTsCreated returns an error when an import adds SLTs to a DRAFT
+// module that already has some, and the API reports fewer created than were
+// added. checkSilentSLTFailure covers only a module with no SLTs; without
+// this, an added SLT the API did not create was reported as imported.
+func checkAddedSLTsCreated(dryRun, sltsLocked bool, existingSLTCount, newSLTCount int, changes map[string]interface{}) error {
+	if dryRun || sltsLocked || existingSLTCount == 0 || newSLTCount <= existingSLTCount {
+		return nil
+	}
+	added := newSLTCount - existingSLTCount
+	created, _ := changes["slts_created"].(float64)
+	if int(created) >= added {
+		return nil
+	}
+	return fmt.Errorf(
+		"import added %d SLT(s) to a module that had %d, but the API reported %.0f created. "+
+			"The module's SLTs may not match outline.md: check them with 'andamio course slts <course-id> <module-code>' before minting",
+		added, existingSLTCount, created)
 }
 
 func runCourseImport(cmd *cobra.Command, args []string) error {
@@ -1517,13 +1539,22 @@ func warningHidesDBContent(warning string) bool {
 func updateModuleContent(ctx context.Context, c *client.Client, courseID string, data *ImportData, existing *ExistingModuleData, sltsLocked bool, dryRun bool, showPayload bool) (map[string]interface{}, error) {
 	isJSON := output.GetFormat() == output.FormatJSON
 
+	// sltCount is how many SLTs the module holds once this import is applied.
+	// With SLTs unlocked the local outline replaces the module's SLTs, so a
+	// lesson for an SLT this import adds is sent in the same request: the API
+	// applies SLTs before lessons.
+	sltCount := existing.SLTCount
+	if !sltsLocked && len(data.SLTs) > 0 {
+		sltCount = len(data.SLTs)
+	}
+
 	// Build local lessons indexed by SLT number
 	localByIndex := map[int]map[string]interface{}{}
 	for _, lesson := range data.Lessons {
 		// Warn and skip lessons beyond SLT count
-		if existing.SLTCount > 0 && lesson.Index > existing.SLTCount {
+		if existing.SLTCount > 0 && lesson.Index > sltCount {
 			if !isJSON {
-				fmt.Fprintf(os.Stderr, "  Warning: lesson-%d.md references SLT %d but module only has %d SLTs — skipping\n", lesson.Index, lesson.Index, existing.SLTCount)
+				fmt.Fprintf(os.Stderr, "  Warning: lesson-%d.md references SLT %d but module only has %d SLTs — skipping\n", lesson.Index, lesson.Index, sltCount)
 			}
 			continue
 		}
@@ -1579,7 +1610,7 @@ func updateModuleContent(ctx context.Context, c *client.Client, courseID string,
 			lessons = append(lessons, l)
 		}
 	}
-	for i := 1; i <= existing.SLTCount; i++ {
+	for i := 1; existing.SLTCount > 0 && i <= sltCount; i++ {
 		if local, ok := localByIndex[i]; ok {
 			lessons = append(lessons, local)
 		} else if existingLesson, ok := existing.Lessons[i]; ok {
@@ -1615,9 +1646,11 @@ func updateModuleContent(ctx context.Context, c *client.Client, courseID string,
 			slt := map[string]interface{}{
 				"slt_text": sltText,
 			}
-			// Include slt_index only when updating existing SLTs.
-			// Omitting slt_index triggers creation (API contract).
-			if existing.SLTCount > 0 {
+			// Include slt_index only for an SLT the module already has.
+			// Omitting slt_index triggers creation (API contract); the API
+			// ignores an slt_index with no SLT behind it, so sending one for
+			// an added SLT drops it.
+			if i < existing.SLTCount {
 				slt["slt_index"] = i + 1
 			}
 			slts[i] = slt
