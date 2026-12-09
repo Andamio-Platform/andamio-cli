@@ -26,6 +26,8 @@ The CLI is built to be driven by programs as well as people. Every list and get 
 brew install Andamio-Platform/tap/andamio-cli
 ```
 
+If Homebrew reports that it cannot parse the cask, your Homebrew is too old for it. Run `brew update` and install again.
+
 ### Download a release
 
 Prebuilt binaries for macOS, Linux, and Windows are available on the [Releases page](https://github.com/Andamio-Platform/andamio-cli/releases/latest).
