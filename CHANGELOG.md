@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+
+- **`project task verify-hash` counts unverifiable tasks separately.** A task whose hash cannot be recomputed (its row has `error` set) is no longer counted in `mismatches`. It is counted in a new `unverifiable` field in the JSON output and in the summary line, and the text output marks it with `?` instead of a cross. `mismatches` now means only that the recomputed hash differs. A script that read `mismatches > 0` as "something needs attention" should check `unverifiable` as well.
+
 ## [1.4.0-rc.1] - 2026-12-07
 
 ### Added
@@ -14,7 +18,6 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
-- **`project task verify-hash` counts unverifiable tasks separately.** A task whose hash cannot be recomputed (its row has `error` set) is no longer counted in `mismatches`. It is counted in a new `unverifiable` field in the JSON output and in the summary line, and the text output marks it with `?` instead of a cross. `mismatches` now means only that the recomputed hash differs. A script that read `mismatches > 0` as "something needs attention" should check `unverifiable` as well.
 - **`built` in `andamio --version --output json` is now the commit date.** Release binaries take their timestamp from the tagged commit instead of the build clock, so building the same tag twice gives identical archives. The value is still RFC3339 UTC. Release archives also ship with build provenance, which `gh attestation verify` can check.
 - **The Homebrew cask clears macOS quarantine through `postflight_steps`** (#213). The cask's install hook moves from a Ruby `postflight` block, which GoReleaser has deprecated, to Homebrew's steps DSL. Homebrew older than 6.0.16 can't parse the new cask: run `brew update`, then install or upgrade again.
 
