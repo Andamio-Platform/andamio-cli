@@ -235,10 +235,10 @@ func importTaskFile(ctx context.Context, c *client.Client, filePath, filename, p
 					switch status {
 					case "ON_CHAIN":
 						reason = "task is on-chain and immutable"
-					case "PENDING_TX":
-						reason = "task has a pending transaction"
-					case "CANCELLED":
-						reason = "task was removed on-chain"
+					case "APPROVED":
+						reason = "task is approved with its task hash, ready to mint"
+					case "EXPIRED":
+						reason = "task expired"
 					}
 					fmt.Fprintf(os.Stderr, "  %s: SKIPPED (task %d is %s — %s)\n", filename, index, status, reason)
 				}
