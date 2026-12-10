@@ -26,6 +26,8 @@ The CLI is built to be driven by programs as well as people. Every list and get 
 brew install Andamio-Platform/tap/andamio-cli
 ```
 
+If Homebrew reports that it cannot parse the cask, your Homebrew is too old for it. Run `brew update` and install again.
+
 ### Download a release
 
 Prebuilt binaries for macOS, Linux, and Windows are available on the [Releases page](https://github.com/Andamio-Platform/andamio-cli/releases/latest).
@@ -489,7 +491,7 @@ andamio course teacher mint-modules \
   --skey ./payment.skey
 ```
 
-The command reads each module's SLTs from the record step 4 created and builds the `modules_manage` transaction itself, so you never write the body. The body carries the SLT text exactly as the record holds it, so each minted module's hash is the `slt_hash` on its record. Once andamioscan indexes the mint, the module reads `ON_CHAIN` with no further step. Add `--dry-run` to print the body without building anything.
+The command reads each module's SLTs from the record step 4 created and builds the `modules_manage` transaction itself, so you never write the body. The body carries the SLT text exactly as the record holds it, so each minted module's hash is the `slt_hash` on its record. A module that step 4 imported is a DRAFT, and its record isn't linked to the minted module until it's approved. So for each DRAFT the command prints a `register-module` command with the hash. Run it once the mint is confirmed (step 6). An APPROVED module reads `ON_CHAIN` once andamioscan indexes the mint, with no further step. Add `--dry-run` to print the body without building anything.
 
 To write the body by hand instead, use `tx run`:
 
@@ -501,9 +503,9 @@ andamio tx run /v2/tx/course/teacher/modules/manage \
   --instance-id <course-id>
 ```
 
-### 6. Link On-Chain Modules to DB (hand-written `tx run` only)
+### 6. Link On-Chain Modules to DB
 
-Skip this step after `mint-modules`. It applies only to a module minted with `andamio tx run /v2/tx/course/teacher/modules/manage` and a hand-written body. A minted module reads `ON_CHAIN` once andamioscan indexes it with the SLT hash its DB record carries. If one does not, link it by `slt_hash`:
+After `mint-modules`, run the `register-module` command it printed for each DRAFT. It checks the draft's SLTs against the hash and approves the module, which links it. The same command links a module minted with `tx run` and a hand-written body that doesn't read `ON_CHAIN` once indexed:
 
 ```bash
 andamio course teacher register-module \
@@ -632,12 +634,24 @@ The CLI works with two Cardano networks. Start on preprod for development.
 | App | [preprod.app.andamio.io](https://preprod.app.andamio.io) | [app.andamio.io](https://app.andamio.io) |
 | API key | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) (select preprod) | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) |
 | Access Token | Free (test ADA) | Requires real ADA |
+| Submit URL (Blockfrost) | `https://cardano-preprod.blockfrost.io/api/v0/tx/submit` | `https://cardano-mainnet.blockfrost.io/api/v0/tx/submit` |
 
 Switch networks:
 
 ```bash
 andamio config set-url https://mainnet.api.andamio.io
 ```
+
+### Submitting transactions
+
+The Andamio API builds transactions but never submits them for you. `tx run` and `tx submit` send the signed transaction to a Cardano submit API that you configure. Blockfrost is the default choice: create a free project at [blockfrost.io](https://blockfrost.io) for the network you're on, then:
+
+```bash
+andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
+andamio config set-submit-header project_id <your-blockfrost-project-id>
+```
+
+Use the full URL, ending in `/api/v0/tx/submit`. A Blockfrost project belongs to one network, so switching networks means a different project ID as well as a different URL. Any other submit API that accepts raw CBOR (`Content-Type: application/cbor`) works the same way.
 
 **Important:**
 - API keys are network-specific — a preprod key won't work on mainnet
