@@ -50,13 +50,13 @@ var configSetSubmitURLCmd = &cobra.Command{
 	Short: "Set the Cardano submit API URL",
 	Long: `Set the URL for submitting signed transactions to the Cardano network.
 
-This can be any Cardano submit API endpoint (Blockfrost, Maestro, self-hosted, etc.).
+This can be any Cardano submit API that accepts a raw CBOR transaction
+(a hosted provider or your own). Give the full submit route, not the base URL.
 Requires HTTPS for non-localhost URLs. Set ANDAMIO_ALLOW_ANY_URL=1 to bypass.
 
 Examples:
-  andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
-  andamio config set-submit-url https://cardano-mainnet.blockfrost.io/api/v0/tx/submit
-  andamio config set-submit-url https://submit-api.example.com`,
+  andamio config set-submit-url https://<your-submit-api>/tx/submit
+  andamio config set-submit-url http://localhost:8090/api/submit/tx`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		rawURL := args[0]
@@ -82,16 +82,16 @@ Examples:
 
 var configSetSubmitHeaderCmd = &cobra.Command{
 	Use:   "set-submit-header [key] [value]",
-	Short: "Set a submit API header (e.g., Blockfrost project_id)",
+	Short: "Set a submit API header (e.g., an API key)",
 	Long: `Set a persistent HTTP header for the Cardano submit API.
 
 Headers are sent with every tx submit/tx run invocation. Useful for
-API keys required by providers like Blockfrost or Maestro.
+API keys required by hosted submit providers.
 
 Flag-level --submit-header values override config headers with the same key.
 
 Examples:
-  andamio config set-submit-header project_id preprodABC123
+  andamio config set-submit-header <header-name> <your-api-key>
   andamio config set-submit-header Authorization "Bearer tok_xyz"`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {

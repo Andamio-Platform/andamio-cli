@@ -15,11 +15,12 @@ andamio auth login --api-key <your-api-key>
 # Authenticate with your wallet (edit access)
 andamio user login
 
-# Set the Cardano submit endpoint
-andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
+# Set the Cardano submit endpoint (the full submit route of any submit API
+# that accepts raw CBOR; see "Submitting transactions" in the README)
+andamio config set-submit-url https://<your-submit-api>/tx/submit
 
-# If using Blockfrost, set the project ID header
-andamio config set-submit-header project_id <your-blockfrost-project-id>
+# If your submit provider needs an API key, set its header
+andamio config set-submit-header <header-name> <your-api-key>
 ```
 
 You also need a Cardano `.skey` file for signing transactions.

@@ -8,8 +8,8 @@ Before starting, you need:
 
 1. **API key** -- stored via `andamio auth login --api-key <key>`
 2. **User JWT** -- obtained via `andamio user login` (browser wallet signing) or `andamio user login --skey <path> --alias <name>` (headless)
-3. **Submit URL** -- configured via `andamio config set-submit-url <url>` (e.g., Blockfrost submit endpoint)
-4. **Submit headers** -- if required by your submit provider: `andamio config set-submit-header project_id <blockfrost-id>`
+3. **Submit URL** -- configured via `andamio config set-submit-url <url>` (the full submit route of any submit API that accepts raw CBOR)
+4. **Submit headers** -- if required by your submit provider: `andamio config set-submit-header <header-name> <your-api-key>`
 5. **Signing key** -- a Cardano `.skey` file for transaction signing
 
 Verify your setup:

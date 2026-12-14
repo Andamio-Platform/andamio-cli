@@ -634,7 +634,7 @@ The CLI works with two Cardano networks. Start on preprod for development.
 | App | [preprod.app.andamio.io](https://preprod.app.andamio.io) | [app.andamio.io](https://app.andamio.io) |
 | API key | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) (select preprod) | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) |
 | Access Token | Free (test ADA) | Requires real ADA |
-| Submit URL (Blockfrost) | `https://cardano-preprod.blockfrost.io/api/v0/tx/submit` | `https://cardano-mainnet.blockfrost.io/api/v0/tx/submit` |
+| Submit URL (working example: Demeter) | `https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0/tx/submit` | `https://cardano-mainnet.blockfrost-m1.dmtr.host/api/v0/tx/submit` |
 
 Switch networks:
 
@@ -644,14 +644,16 @@ andamio config set-url https://mainnet.api.andamio.io
 
 ### Submitting transactions
 
-The Andamio API builds transactions but never submits them for you. `tx run` and `tx submit` send the signed transaction to a Cardano submit API that you configure. Blockfrost is the default choice: create a free project at [blockfrost.io](https://blockfrost.io) for the network you're on, then:
+The Andamio API builds transactions but never submits them for you. `tx run` and `tx submit` send the signed transaction to a Cardano submit API that you configure. Any submit API that accepts a raw CBOR transaction (`Content-Type: application/cbor`) works: a hosted provider, or your own.
+
+**Working example: Demeter.** [Demeter](https://demeter.run) has a free tier on preprod and mainnet. Create a project, add a Blockfrost-compatible API port for the network you're on, and copy its API key. Then:
 
 ```bash
-andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
-andamio config set-submit-header project_id <your-blockfrost-project-id>
+andamio config set-submit-url https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0/tx/submit
+andamio config set-submit-header dmtr-api-key <your-demeter-api-key>
 ```
 
-Use the full URL, ending in `/api/v0/tx/submit`. A Blockfrost project belongs to one network, so switching networks means a different project ID as well as a different URL. Any other submit API that accepts raw CBOR (`Content-Type: application/cbor`) works the same way.
+Use the full URL, ending in `/api/v0/tx/submit`, not the base URL. A port belongs to one network, so switching networks means a different key as well as a different URL. Demeter's free tier asks you to enroll a project within 30 days of creating it to keep it free; see [demeter.run/free-tier](https://demeter.run/free-tier). Demeter is an example, not a requirement: Andamio has no arrangement with it.
 
 **Important:**
 - API keys are network-specific — a preprod key won't work on mainnet
