@@ -8,7 +8,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- **Submit-URL examples no longer name blockfrost.io** (#231). blockfrost.io closes its preprod API on 30 Dec 2026 and its mainnet API on 31 Jan 2027. `config set-submit-url`, `config set-submit-header` and `tx submit` help, the redirect error and the lifecycle docs now use a generic `https://<your-submit-api>/tx/submit`. The README keeps one working example, Demeter's Blockfrost-compatible API, and says it is an example, not a requirement. Submitting works as before: any submit API that accepts a raw CBOR transaction.
+
 - **`project task verify-hash` counts unverifiable tasks separately.** A task whose hash cannot be recomputed (its row has `error` set) is no longer counted in `mismatches`. It is counted in a new `unverifiable` field in the JSON output and in the summary line, and the text output marks it with `?` instead of a cross. `mismatches` now means only that the recomputed hash differs. A script that read `mismatches > 0` as "something needs attention" should check `unverifiable` as well.
+
+### Fixed
+
+- **A submit API that refuses the API key now says what to check.** A 401 or 403 from the submit API (some providers send an empty body) now ends with a hint to check the API key header set with `config set-submit-header` or `--submit-header`, instead of a bare `submit API error 401:`.
 
 ## [1.4.0-rc.1] - 2026-12-07
 

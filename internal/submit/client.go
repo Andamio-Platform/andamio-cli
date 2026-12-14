@@ -39,9 +39,9 @@ func SubmitTransaction(submitURL, signedCBORHex string, headers []string) ([]byt
 	req.Header.Set("Content-Type", "application/cbor")
 
 	// Redirects are not followed. Go's client would follow a 301/302 as a GET,
-	// dropping the transaction, and a 200 from the redirect target (Blockfrost
-	// sends a wrong path to its homepage) would then pass for a successful
-	// submit. A redirect is reported as an error below instead.
+	// dropping the transaction, and a 200 from the redirect target (some
+	// providers send a wrong path to their homepage) would then pass for a
+	// successful submit. A redirect is reported as an error below instead.
 	client := &http.Client{
 		Timeout: submitTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -60,7 +60,17 @@ func SubmitTransaction(submitURL, signedCBORHex string, headers []string) ([]byt
 	}
 
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		return nil, fmt.Errorf("submit API redirected (%d to %q), so the transaction was not submitted; check the submit URL (Blockfrost's ends in /api/v0/tx/submit)", resp.StatusCode, resp.Header.Get("Location"))
+		return nil, fmt.Errorf("submit API redirected (%d to %q), so the transaction was not submitted; check the submit URL is the full submit route (it usually ends in /tx/submit), not the base URL", resp.StatusCode, resp.Header.Get("Location"))
+	}
+
+	// A 401 or 403 means the provider refused the credentials. Some answer
+	// with an empty body, which leaves a bare status code, so name the fix.
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		hint := "the submit API refused the request: check its API key header, set with `andamio config set-submit-header <header-name> <key>` or --submit-header"
+		if len(bytes.TrimSpace(body)) == 0 {
+			return nil, fmt.Errorf("submit API error %d (%s)", resp.StatusCode, hint)
+		}
+		return nil, fmt.Errorf("submit API error %d: %s (%s)", resp.StatusCode, truncate(string(body), 500), hint)
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

@@ -200,7 +200,7 @@ The CLI doesn't submit through the Andamio API — you bring your own submit end
 Configure a default submit URL so you don't have to pass it every time:
 
 ```bash
-andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
+andamio config set-submit-url https://<your-submit-api>/tx/submit
 ```
 
 Play with the full build → sign → submit → register loop. It's rough — feedback welcome.

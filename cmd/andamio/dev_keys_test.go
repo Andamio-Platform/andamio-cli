@@ -597,7 +597,7 @@ func TestDevKeysClient_PreservesAPIKeyAndPromotesDevJWT(t *testing.T) {
 		UserJWT: "wallet-jwt-must-not-promote",
 		DevJWT:  "dev-jwt-should-be-bearer",
 		SubmitHeaders: map[string]string{
-			"project_id": "blockfrost-secret-MUST-NOT-LEAK",
+			"project_id": "submit-secret-MUST-NOT-LEAK",
 		},
 	}
 	c, err := devKeysClient(cfg)
@@ -645,7 +645,7 @@ func TestDevKeysClient_PreservesAPIKeyAndPromotesDevJWT(t *testing.T) {
 	// content. The maps.Clone in devKeysClient is the structural backstop
 	// — without it, a future code path that mutates the cloned cfg's
 	// SubmitHeaders would leak into the source via the shared map pointer.
-	if got, want := cfg.SubmitHeaders["project_id"], "blockfrost-secret-MUST-NOT-LEAK"; got != want {
+	if got, want := cfg.SubmitHeaders["project_id"], "submit-secret-MUST-NOT-LEAK"; got != want {
 		t.Errorf("source cfg.SubmitHeaders[\"project_id\"] = %q, want %q (devKeysClient may have mutated the shared map)", got, want)
 	}
 	if len(cfg.SubmitHeaders) != 1 {
