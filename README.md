@@ -456,10 +456,11 @@ The full workflow for creating a course from scratch. Each step builds on the pr
 andamio tx run /v2/tx/instance/owner/course/create \
   --body '{"alias":"my-alias","teachers":["my-alias"],"initiator_data":{"change_address":"addr_test1...","used_addresses":["addr_test1..."]}}' \
   --skey ./payment.skey \
-  --tx-type course_create
+  --tx-type course_create \
+  --output json
 ```
 
-This creates the course on-chain and waits for the transaction to confirm. The response includes the `course_id`.
+This creates the course on-chain and waits for the transaction to confirm. With `--output json`, `build_response` holds the `course_id`.
 
 ### 2. Register the Course
 
@@ -528,6 +529,28 @@ This time without `--create`, because the modules already exist. Lessons, introd
 - **Module hash ordering is non-deterministic**: On-chain token names (slt_hashes) don't sort in the same order as your module codes. Check the register response to map hashes to codes.
 - **`publish-module` does not publish on-chain**: To publish modules on-chain, use `course teacher mint-modules`. Since Andamio API 2.6.0, `publish-module` writes nothing. To confirm a module is live, check `module_status` and `is_live` in `andamio course modules <id> --output json`.
 - **`course owner register` vs `update`**: After `tx run` with `course_create` confirms, run `register` to create the course record with its metadata; on a 409 (already registered) it updates the course with the same fields. Use `update` for later changes. `create` is deprecated and does the same as `register`.
+
+## Project Creation Workflow
+
+### 1. Create the Project On-Chain
+
+```bash
+andamio tx run /v2/tx/instance/owner/project/create \
+  --body '{"alias":"my-alias"}' \
+  --skey ./payment.skey \
+  --tx-type project_create \
+  --output json
+```
+
+This creates the project on-chain and waits for the transaction to confirm. With `--output json`, `build_response` holds the `project_id`.
+
+### 2. Register the Project
+
+```bash
+andamio project owner register --project-id <id> --title "My Project" --description "..."
+```
+
+This creates the project record; the API checks that you are the project's on-chain owner. If the project is already registered (409), `register` updates it with the same fields instead. The API stores only the title, description and image URL. Change them later with `project owner update`. See [docs/PROJECT-LIFECYCLE.md](docs/PROJECT-LIFECYCLE.md) for the full flow.
 
 ## Project Tasks
 

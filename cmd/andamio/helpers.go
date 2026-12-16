@@ -20,8 +20,7 @@ import (
 // registerOrUpdate posts payload to registerPath. When the record already
 // exists (409), it posts the same fields, minus idKey and the register-only
 // tx_hash, to updatePath as {idKey: id, "data": {...}} and reports
-// updated=true. With no fields besides idKey there is nothing to update, and
-// the 409 is returned as it came.
+// updated=true.
 func registerOrUpdate(ctx context.Context, c *client.Client, registerPath, updatePath, idKey string, payload map[string]interface{}, resp *map[string]interface{}) (updated bool, err error) {
 	err = c.Post(ctx, registerPath, payload, resp)
 	var conflict *apierr.ConflictError
@@ -33,9 +32,6 @@ func registerOrUpdate(ctx context.Context, c *client.Client, registerPath, updat
 		if k != idKey && k != "tx_hash" {
 			data[k] = v
 		}
-	}
-	if len(data) == 0 {
-		return false, err
 	}
 	update := map[string]interface{}{idKey: payload[idKey], "data": data}
 	if err := c.Post(ctx, updatePath, update, resp); err != nil {

@@ -55,6 +55,9 @@ If the project is already registered (409), register posts the same fields to
 the update route instead and, in text output, says so on stderr. Change the
 title, description or image later with 'andamio project owner update'.
 
+The API stores only the title, description and image URL; it ignores
+--video-url, --category and --public.
+
 Examples:
   andamio project owner register --project-id <id> --title "My Project"
   andamio project owner register --project-id <id> --title "My Project" --description "Build things"`,

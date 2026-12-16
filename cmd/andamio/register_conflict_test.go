@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/Andamio-Platform/andamio-cli/internal/apierr"
 	"github.com/Andamio-Platform/andamio-cli/internal/output"
-	"github.com/spf13/cobra"
 )
 
 // =============================================================================
@@ -129,44 +127,11 @@ func TestCourseOwnerRegister_409ThenUpdateFailureIsAnError(t *testing.T) {
 	}
 }
 
-// The deprecated create keeps --title optional. With nothing but the course
-// ID there is nothing to update, so the 409 stands.
-func TestCourseOwnerCreate_409WithNoFieldsKeepsTheConflict(t *testing.T) {
-	s := newRegisterConflictServer(t, "/api/v2/course/owner/course/register", "/api/v2/course/owner/course/update")
-	contract884Env(t, s.mux)
-
-	cmd := registerTestCmd(t, map[string]string{"course-id": "c1"})
-	err := runCourseOwnerCreate(cmd, nil)
-	var conflict *apierr.ConflictError
-	if !errors.As(err, &conflict) {
-		t.Fatalf("error = %v, want the 409 as a conflict", err)
-	}
-	if s.updateHit {
-		t.Error("called update with no fields to write")
-	}
-}
-
-func projectRegisterTestCmd(t *testing.T, args map[string]string) *cobra.Command {
-	t.Helper()
-	cmd := &cobra.Command{}
-	for _, name := range []string{"project-id", "title", "description", "image-url", "video-url", "category", "tx-hash"} {
-		cmd.Flags().String(name, "", "")
-	}
-	cmd.Flags().Bool("public", false, "")
-	for k, v := range args {
-		if err := cmd.Flags().Set(k, v); err != nil {
-			t.Fatalf("set --%s: %v", k, err)
-		}
-	}
-	cmd.SetContext(context.Background())
-	return cmd
-}
-
 func TestProjectOwnerRegister_409UpdatesWithSameFields(t *testing.T) {
 	s := newRegisterConflictServer(t, "/api/v2/project/owner/project/register", "/api/v2/project/owner/project/update")
 	contract884Env(t, s.mux)
 
-	cmd := projectRegisterTestCmd(t, map[string]string{
+	cmd := registerTestCmd(t, map[string]string{
 		"project-id": "p1", "title": "Build", "description": "D", "image-url": "https://i",
 		"video-url": "https://v", "category": "cat", "public": "true", "tx-hash": "tx1",
 	})
@@ -203,7 +168,7 @@ func TestProjectOwnerRegister_409SaysSoOnStderrInTextMode(t *testing.T) {
 	_ = output.SetFormat("text")
 	t.Cleanup(func() { _ = output.SetFormat(string(prev)) })
 
-	cmd := projectRegisterTestCmd(t, map[string]string{"project-id": "p1", "title": "Build"})
+	cmd := registerTestCmd(t, map[string]string{"project-id": "p1", "title": "Build"})
 	var runErr error
 	stderr := captureStderr(t, func() { runErr = runProjectOwnerRegister(cmd, nil) })
 	if runErr != nil {
@@ -211,5 +176,94 @@ func TestProjectOwnerRegister_409SaysSoOnStderrInTextMode(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "Project already registered") || !strings.Contains(stderr, "updated") {
 		t.Errorf("stderr = %q, want it to say the project was already registered and was updated", stderr)
+	}
+}
+
+// In JSON mode the update response is the command's output, and stderr
+// carries no notice.
+func TestCourseOwnerRegister_409InJSONModePrintsTheUpdateResponse(t *testing.T) {
+	s := newRegisterConflictServer(t, "/api/v2/course/owner/course/register", "/api/v2/course/owner/course/update")
+	contract884Env(t, s.mux)
+
+	cmd := registerTestCmd(t, map[string]string{"course-id": "c1", "title": "Intro"})
+	var runErr error
+	var stderr string
+	stdout := captureStdout(t, func() {
+		stderr = captureStderr(t, func() { runErr = runCourseOwnerRegister(cmd, nil) })
+	})
+	if runErr != nil {
+		t.Fatalf("runCourseOwnerRegister: %v", runErr)
+	}
+	var got map[string]interface{}
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("stdout is not JSON: %v (%q)", err, stdout)
+	}
+	if got["updated"] != true {
+		t.Errorf("stdout = %v, want the update response", got)
+	}
+	if strings.TrimSpace(stderr) != "" {
+		t.Errorf("stderr = %q, want nothing in JSON mode", stderr)
+	}
+}
+
+// Only a 409 falls back to update; any other register error is returned as is.
+func TestRegister_NonConflictErrorDoesNotUpdate(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusInternalServerError} {
+		updateHit := false
+		mux := http.NewServeMux()
+		mux.HandleFunc("/api/v2/course/owner/course/register", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":"no"}`))
+		})
+		mux.HandleFunc("/api/v2/course/owner/course/update", func(w http.ResponseWriter, r *http.Request) { updateHit = true })
+		contract884Env(t, mux)
+
+		cmd := registerTestCmd(t, map[string]string{"course-id": "c1", "title": "Intro"})
+		err := runCourseOwnerRegister(cmd, nil)
+		if err == nil {
+			t.Fatalf("status %d: want an error", status)
+		}
+		if strings.Contains(err.Error(), "already registered") {
+			t.Errorf("status %d: error = %v, want the register error, not the update wrapper", status, err)
+		}
+		var conflict *apierr.ConflictError
+		if errors.As(err, &conflict) {
+			t.Errorf("status %d: error is a conflict", status)
+		}
+		if updateHit {
+			t.Errorf("status %d: called the update route", status)
+		}
+	}
+}
+
+func TestProjectOwnerRegister_CreatesTheRecord(t *testing.T) {
+	var body map[string]interface{}
+	updateHit := false
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/v2/project/owner/project/register", func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"project_id":"p1"}`))
+	})
+	mux.HandleFunc("/api/v2/project/owner/project/update", func(w http.ResponseWriter, r *http.Request) { updateHit = true })
+	contract884Env(t, mux)
+	_ = output.SetFormat("text")
+
+	cmd := registerTestCmd(t, map[string]string{"project-id": "p1", "title": "Build", "tx-hash": "tx1"})
+	var runErr error
+	stderr := captureStderr(t, func() { runErr = runProjectOwnerRegister(cmd, nil) })
+	if runErr != nil {
+		t.Fatalf("runProjectOwnerRegister: %v", runErr)
+	}
+	if body["project_id"] != "p1" || body["title"] != "Build" || body["tx_hash"] != "tx1" {
+		t.Errorf("register body = %v, want project_id, title and tx_hash", body)
+	}
+	if updateHit {
+		t.Error("called the update route after a successful register")
+	}
+	if !strings.Contains(stderr, "Project registered.") {
+		t.Errorf("stderr = %q, want \"Project registered.\"", stderr)
 	}
 }

@@ -355,6 +355,7 @@ func TestNoSourceFileCallsARetiredRoute(t *testing.T) {
 	forbidden := []string{
 		"/course/student/",
 		"/project/contributor/",
+		"/project/owner/project/create",
 	}
 
 	allowed := func(path, route string) bool {

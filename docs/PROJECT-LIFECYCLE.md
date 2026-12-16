@@ -35,7 +35,7 @@ andamio tx run /v2/tx/instance/owner/project/create \
 
 The build response includes the `project_id`; with `--output json`, `tx run` prints it under `build_response`. Save it -- every subsequent command references it.
 
-Wait for the command to report `updated` status. This means the transaction is confirmed on-chain and the database has synced. See [TX-LIFECYCLE.md](TX-LIFECYCLE.md) for details on transaction states and recovery.
+Wait for the command to report `updated` status. This means the transaction is confirmed on chain. See [TX-LIFECYCLE.md](TX-LIFECYCLE.md) for details on transaction states and recovery.
 
 ### Step 2: Register the project
 
