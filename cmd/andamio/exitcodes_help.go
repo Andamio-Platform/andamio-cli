@@ -28,7 +28,7 @@ they never disagree — branch on whichever is more convenient.
   2     not_found         resource doesn't exist (404), or no local wallet
                           to sign with / read from
   3     auth              no credentials, or 401 / 403
-  4     removed_command   command was retired in 1.0
+  4     removed_command   command was retired
   5     unreachable       the request never reached the service
   6     conflict          conflicts with existing state (409), or a wallet
                           already exists where 'wallet create' would write

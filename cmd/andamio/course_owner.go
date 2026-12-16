@@ -286,7 +286,11 @@ func registerCourse(cmd *cobra.Command, requireTitle bool) error {
 	}
 
 	if updated {
-		fmt.Fprintf(os.Stderr, "Course already registered; updated it with the given fields.\n")
+		if len(payload) == 1 {
+			fmt.Fprintf(os.Stderr, "Course already registered; no fields given, nothing updated.\n")
+		} else {
+			fmt.Fprintf(os.Stderr, "Course already registered; updated it with the given fields.\n")
+		}
 		return nil
 	}
 	fmt.Fprintf(os.Stderr, "Course registered.\n")

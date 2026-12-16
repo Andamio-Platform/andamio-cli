@@ -154,7 +154,7 @@ Both come from the same classification, so they never disagree.
 | 1 | `verify` | The update was accepted, but the read-back did not confirm the stored value (`course import-assignment`) — inspect, don't retry blindly |
 | 2 | `not_found` | Resource doesn't exist |
 | 3 | `auth` | No credentials, or 401 / 403 |
-| 4 | `removed_command` | Command was retired in 1.0 |
+| 4 | `removed_command` | Command was retired |
 | 5 | `unreachable` | The request never reached the service |
 | 6 | `conflict` | Conflicts with existing state |
 | 7 | `tier_limit` | Your plan does not permit this action — revoke, upgrade or subscribe; not retryable |

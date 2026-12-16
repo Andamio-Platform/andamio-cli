@@ -267,3 +267,24 @@ func TestProjectOwnerRegister_CreatesTheRecord(t *testing.T) {
 		t.Errorf("stderr = %q, want \"Project registered.\"", stderr)
 	}
 }
+
+// The deprecated create keeps --title optional. Given only the course ID, a
+// 409 still goes to update (with no fields) and the notice says nothing changed.
+func TestCourseOwnerCreate_409WithNoFieldsSaysNothingUpdated(t *testing.T) {
+	s := newRegisterConflictServer(t, "/api/v2/course/owner/course/register", "/api/v2/course/owner/course/update")
+	contract884Env(t, s.mux)
+	_ = output.SetFormat("text")
+
+	cmd := registerTestCmd(t, map[string]string{"course-id": "c1"})
+	var runErr error
+	stderr := captureStderr(t, func() { runErr = runCourseOwnerCreate(cmd, nil) })
+	if runErr != nil {
+		t.Fatalf("runCourseOwnerCreate: %v", runErr)
+	}
+	if len(s.updateData(t)) != 0 {
+		t.Errorf("update data = %v, want empty", s.updateData(t))
+	}
+	if !strings.Contains(stderr, "nothing updated") {
+		t.Errorf("stderr = %q, want it to say nothing was updated", stderr)
+	}
+}
