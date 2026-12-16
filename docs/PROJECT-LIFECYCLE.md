@@ -30,31 +30,38 @@ andamio tx run /v2/tx/instance/owner/project/create \
   --body '{"alias":"<your-alias>"}' \
   --skey ./payment.skey \
   --tx-type project_create \
-  --instance-id <project-id> \
-  --metadata title="My Project" \
-  --metadata description="A detailed description of the project"
+  --instance-id <project-id>
 ```
+
+The build response includes the `project_id`; with `--output json`, `tx run` prints it under `build_response`. Save it -- every subsequent command references it.
 
 Wait for the command to report `updated` status. This means the transaction is confirmed on-chain and the database has synced. See [TX-LIFECYCLE.md](TX-LIFECYCLE.md) for details on transaction states and recovery.
 
-`tx run` registers the transaction with the API, so the API writes the project record when the transaction confirms, with the `title`, `description` and `image_url` passed as `--metadata`. There is no separate register step.
+### Step 2: Register the project
 
-### Step 2: Update project metadata (optional)
+Create the project record with its title and other metadata. The API checks that you are the project's on-chain owner.
 
-Change the title or description, or add images and visibility settings:
+```bash
+andamio project owner register --project-id <project-id> \
+  --title "My Project" \
+  --description "A detailed description of the project" \
+  --image-url "https://example.com/image.png"
+```
+
+`--title` is required. If the project is already registered (409), `register` updates it with the same fields instead, and in text output says so on stderr.
+
+### Step 3: Update project metadata (optional)
+
+Change the title, description or image later:
 
 ```bash
 andamio project owner update --project-id <project-id> \
   --title "My Project" \
   --description "A detailed description of the project" \
-  --image-url "https://example.com/image.png" \
-  --video-url "https://example.com/video.mp4" \
-  --public
+  --image-url "https://example.com/image.png"
 ```
 
 Only flags you include are sent -- omitted fields remain unchanged.
-
-`project owner register` is for recovery only: a project that exists on-chain but whose creation transaction was never registered with the API, or whose pending record expired. After `tx run` it answers 409 (already registered).
 
 ### Verify creation
 
@@ -324,14 +331,15 @@ Recommended project lifecycle sequence from creation to contributor credential:
 
 | Step | Role | Command | On-chain? |
 |------|------|---------|-----------|
-| 1 | Owner | `tx run .../project/create --metadata title=...` | Yes |
-| 2 | Owner | `project owner update` (optional) | No |
-| 3 | Manager | `project task create` | No |
-| 4 | Manager | `project task export` / edit / `project task import` | No |
-| 5 | Manager | `tx run .../tasks/manage` | Yes |
-| 6 | Contributor | `tx run .../contributor/commit` | Yes |
-| 7 | Contributor | `project contributor update --evidence-file` | No |
-| 8 | Manager | `tx run .../tasks/assess` | Yes |
-| 9 | Contributor | `tx run .../contributor/credential/claim` | Yes |
+| 1 | Owner | `tx run .../project/create` | Yes |
+| 2 | Owner | `project owner register --title ...` | No |
+| 3 | Owner | `project owner update` (optional) | No |
+| 4 | Manager | `project task create` | No |
+| 5 | Manager | `project task export` / edit / `project task import` | No |
+| 6 | Manager | `tx run .../tasks/manage` | Yes |
+| 7 | Contributor | `tx run .../contributor/commit` | Yes |
+| 8 | Contributor | `project contributor update --evidence-file` | No |
+| 9 | Manager | `tx run .../tasks/assess` | Yes |
+| 10 | Contributor | `tx run .../contributor/credential/claim` | Yes |
 
-Steps 1, 5, 6, 8, and 9 are on-chain transactions that follow the 5-step pipeline described in [TX-LIFECYCLE.md](TX-LIFECYCLE.md). All other steps are off-chain API calls or local operations.
+Steps 1, 6, 7, 9, and 10 are on-chain transactions that follow the 5-step pipeline described in [TX-LIFECYCLE.md](TX-LIFECYCLE.md). All other steps are off-chain API calls or local operations.

@@ -61,6 +61,12 @@ const retiredTeacherReviewGuidance = "An assessment is an on-chain transaction. 
 	"Build it with 'andamio teacher assessment build', then sign and submit it " +
 	"with 'andamio tx sign' and 'andamio tx submit'."
 
+// retiredProjectOwnerCreateGuidance points `project owner create` at the
+// create transaction followed by register.
+const retiredProjectOwnerCreateGuidance = "Create the project on-chain with " +
+	"'andamio tx run /v2/tx/instance/owner/project/create', then create its record " +
+	"with 'andamio project owner register --project-id <id> --title ...'."
+
 // retiredCommands is the single source of truth for what was retired.
 //
 // The group entries matter as much as the leaves: without them, `andamio
@@ -91,6 +97,9 @@ var retiredCommands = []retiredCommand{
 	// course teacher review called a gateway route that records nothing, yet
 	// reported the commitment as reviewed (issue #177).
 	{Path: "course teacher review", Guidance: retiredTeacherReviewGuidance},
+
+	// project owner create posted to a route the API does not serve (issue #235).
+	{Path: "project owner create", Guidance: retiredProjectOwnerCreateGuidance},
 }
 
 func init() {

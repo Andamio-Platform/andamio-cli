@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Andamio-Platform/andamio-cli/internal/apierr"
 	"github.com/Andamio-Platform/andamio-cli/internal/output"
+	"github.com/spf13/cobra"
 )
 
 // =============================================================================
@@ -141,5 +143,73 @@ func TestCourseOwnerCreate_409WithNoFieldsKeepsTheConflict(t *testing.T) {
 	}
 	if s.updateHit {
 		t.Error("called update with no fields to write")
+	}
+}
+
+func projectRegisterTestCmd(t *testing.T, args map[string]string) *cobra.Command {
+	t.Helper()
+	cmd := &cobra.Command{}
+	for _, name := range []string{"project-id", "title", "description", "image-url", "video-url", "category", "tx-hash"} {
+		cmd.Flags().String(name, "", "")
+	}
+	cmd.Flags().Bool("public", false, "")
+	for k, v := range args {
+		if err := cmd.Flags().Set(k, v); err != nil {
+			t.Fatalf("set --%s: %v", k, err)
+		}
+	}
+	cmd.SetContext(context.Background())
+	return cmd
+}
+
+func TestProjectOwnerRegister_409UpdatesWithSameFields(t *testing.T) {
+	s := newRegisterConflictServer(t, "/api/v2/project/owner/project/register", "/api/v2/project/owner/project/update")
+	contract884Env(t, s.mux)
+
+	cmd := projectRegisterTestCmd(t, map[string]string{
+		"project-id": "p1", "title": "Build", "description": "D", "image-url": "https://i",
+		"video-url": "https://v", "category": "cat", "public": "true", "tx-hash": "tx1",
+	})
+	if err := runProjectOwnerRegister(cmd, nil); err != nil {
+		t.Fatalf("register after a 409 must succeed through update: %v", err)
+	}
+	if !s.updateHit {
+		t.Fatal("did not call the update route after the 409")
+	}
+	if s.updateBody["project_id"] != "p1" {
+		t.Errorf("update project_id = %v, want p1", s.updateBody["project_id"])
+	}
+	data := s.updateData(t)
+	want := map[string]interface{}{
+		"title": "Build", "description": "D", "image_url": "https://i",
+		"video_url": "https://v", "category": "cat", "is_public": true,
+	}
+	for k, v := range want {
+		if data[k] != v {
+			t.Errorf("update data[%s] = %v, want %v", k, data[k], v)
+		}
+	}
+	for _, k := range []string{"project_id", "tx_hash"} {
+		if _, ok := data[k]; ok {
+			t.Errorf("update data carries %s", k)
+		}
+	}
+}
+
+func TestProjectOwnerRegister_409SaysSoOnStderrInTextMode(t *testing.T) {
+	s := newRegisterConflictServer(t, "/api/v2/project/owner/project/register", "/api/v2/project/owner/project/update")
+	contract884Env(t, s.mux)
+	prev := output.GetFormat()
+	_ = output.SetFormat("text")
+	t.Cleanup(func() { _ = output.SetFormat(string(prev)) })
+
+	cmd := projectRegisterTestCmd(t, map[string]string{"project-id": "p1", "title": "Build"})
+	var runErr error
+	stderr := captureStderr(t, func() { runErr = runProjectOwnerRegister(cmd, nil) })
+	if runErr != nil {
+		t.Fatalf("runProjectOwnerRegister: %v", runErr)
+	}
+	if !strings.Contains(stderr, "Project already registered") || !strings.Contains(stderr, "updated") {
+		t.Errorf("stderr = %q, want it to say the project was already registered and was updated", stderr)
 	}
 }

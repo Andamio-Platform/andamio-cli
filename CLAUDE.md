@@ -222,9 +222,8 @@ Exit codes 0–3 predate 1.0 and are fixed. `conflict` moved from 1 to 6 in 1.0.
 | `project list` | `/api/v2/project/user/projects/list` | either | List projects |
 | `project get <id>` | `/api/v2/project/user/project/{id}` | either | Project details |
 | `project owner list` | `/v2/project/owner/projects/list` | jwt | List projects you own |
-| `project owner create --project-id <id> --pending-tx-hash <hash>` | `/v2/project/owner/project/create` | jwt | Create project. `--title`, `--description`, `--image-url`, `--video-url`, `--category`, `--public` |
 | `project owner update --project-id <id>` | `/v2/project/owner/project/update` | jwt | Update project metadata. Only changed flags sent |
-| `project owner register --project-id <id> --title <t>` | `/v2/project/owner/project/register` | jwt | Register on-chain project with off-chain metadata. `--title` required |
+| `project owner register --project-id <id> --title <t>` | `/v2/project/owner/project/register` | jwt | Create the project record after the `project_create` transaction confirms. `--title` required. On 409 (already registered) it posts the same fields to `/v2/project/owner/project/update` and, in text output, says so on stderr |
 | `project tasks <project-id>` | `/v2/project/user/tasks/list` | either | List tasks (public view) |
 | `project manager commitments --project-id <id>` | `/v2/project/manager/commitments/list` | jwt | List task commitments — pending and assessed (with evidence). v2.3 returns the union; filter via `jq` on `--output json` |
 | `project manager qualified-contributors --project-id <id>` | `/v2/project/manager/contributors/get-qualified` | jwt | List aliases qualified to commit (holds every prerequisite SLT). Capped at 500; JSON passes the gateway `data` payload through in snake_case (`project_id`, `aliases`, `total_count`, `truncated`, `status`). Wire shape pinned by `internal/client/testdata/v2-5-qualified-contributors-response.json` — the first decoder used camelCase tags and zeroed every field (#90). |
