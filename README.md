@@ -32,10 +32,9 @@ If Homebrew reports that it cannot parse the cask, your Homebrew is too old for 
 
 Prebuilt binaries for macOS, Linux, and Windows are available on the [Releases page](https://github.com/Andamio-Platform/andamio-cli/releases/latest).
 
-Download the archive for your platform and check it against the published checksums:
+Download the archive for your platform and check it against the published checksums. This example is for macOS on Apple Silicon, and `VERSION` resolves to the latest release:
 
 ```bash
-# Example: macOS Apple Silicon. VERSION resolves to the latest release.
 VERSION=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/Andamio-Platform/andamio-cli/releases/latest | sed -n 's|.*/tag/v||p')
 : "${VERSION:?could not resolve the latest release}" &&
   curl -fsSLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/andamio_${VERSION}_darwin_arm64.tar.gz" &&
