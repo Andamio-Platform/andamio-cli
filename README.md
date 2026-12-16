@@ -32,16 +32,29 @@ If Homebrew reports that it cannot parse the cask, your Homebrew is too old for 
 
 Prebuilt binaries for macOS, Linux, and Windows are available on the [Releases page](https://github.com/Andamio-Platform/andamio-cli/releases/latest).
 
-Download the archive for your platform, extract it, and move the binary to your PATH:
+Download the archive for your platform and check it against the published checksums. This example is for macOS on Apple Silicon, and `VERSION` resolves to the latest release:
 
 ```bash
-# Example: macOS Apple Silicon. VERSION resolves to the latest release.
-VERSION=$(curl -sLo /dev/null -w '%{url_effective}' https://github.com/Andamio-Platform/andamio-cli/releases/latest | sed 's|.*/v||')
-curl -sLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/andamio_${VERSION}_darwin_arm64.tar.gz"
-curl -sLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/checksums.txt"
-shasum -a 256 --check --ignore-missing checksums.txt
-tar xzf "andamio_${VERSION}_darwin_arm64.tar.gz"
-sudo mv andamio /usr/local/bin/
+VERSION=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/Andamio-Platform/andamio-cli/releases/latest | sed -n 's|.*/tag/v||p')
+: "${VERSION:?could not resolve the latest release}" &&
+  curl -fsSLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/andamio_${VERSION}_darwin_arm64.tar.gz" &&
+  curl -fsSLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/checksums.txt" &&
+  shasum -a 256 --check --ignore-missing checksums.txt
+```
+
+From v1.4.0 on, you can also check that the archive was built by this repository's GitHub Actions. This needs the [GitHub CLI](https://cli.github.com) 2.49 or later, logged in with `gh auth login`:
+
+```bash
+gh attestation verify "andamio_${VERSION}_darwin_arm64.tar.gz" --repo Andamio-Platform/andamio-cli
+```
+
+It exits 0 when the archive matches its build record. `HTTP 404: Not Found` means GitHub has no build record for that exact file: it was changed, it came from somewhere else, or it is a release older than v1.4.0.
+
+Then extract it and move the binary to your PATH:
+
+```bash
+tar xzf "andamio_${VERSION}_darwin_arm64.tar.gz" &&
+  sudo mv andamio /usr/local/bin/
 ```
 
 Available platforms: `darwin_arm64`, `darwin_amd64`, `linux_amd64`, `linux_arm64`, `windows_amd64`, `windows_arm64`.
