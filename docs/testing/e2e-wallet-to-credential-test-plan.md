@@ -203,11 +203,11 @@ andamio user login --skey ~/.andamio/wallet/<persona>/payment.skey \
 ## 4. Phase 1 — Course creation & authoring (owner + teacher personas)
 
 ```bash
-# Owner: create on-chain, auto-registers off-chain (per course_owner.go's own documented flow)
+# Owner: create on-chain, wait for confirmation, then create the course record
 andamio tx run /v2/tx/instance/owner/course/create \
   --body '{"alias":"owner", ...}' --skey .../owner/payment.skey --tx-type course_create
 
-andamio course owner update --course-id <id> --title "E2E Test Course" --description "..." --public
+andamio course owner register --course-id <id> --title "E2E Test Course" --description "..." --public
 
 # Owner: add teacher (full lifecycle wrapper — build/sign/submit/register/confirm in one call)
 andamio course owner teachers --course-id <id> --alias owner \

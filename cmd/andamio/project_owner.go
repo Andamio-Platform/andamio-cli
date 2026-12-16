@@ -29,20 +29,6 @@ var projectOwnerListCmd = &cobra.Command{
 	},
 }
 
-var projectOwnerCreateCmd = &cobra.Command{
-	Use:   "create",
-	Short: "Create a new project",
-	Long: `Create a new off-chain project record.
-
-For on-chain project creation, use: andamio tx run /v2/tx/instance/owner/project/create
-Then register the project with: andamio project owner register
-
-Examples:
-  andamio project owner create --project-id abc123 --pending-tx-hash tx123 --title "Community Development"
-  andamio project owner create --project-id abc123 --pending-tx-hash tx123 --description "Build things" --public`,
-	RunE: runProjectOwnerCreate,
-}
-
 var projectOwnerUpdateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Update project metadata",
@@ -56,43 +42,33 @@ Examples:
 
 var projectOwnerRegisterCmd = &cobra.Command{
 	Use:   "register",
-	Short: "Register an on-chain project that has no off-chain record (recovery)",
-	Long: `Register a project that exists on-chain but has no off-chain record. This is
-for recovery only: a project whose creation transaction was never registered
-with the Andamio API, or whose pending record expired.
+	Short: "Create the off-chain record for a project you created on-chain",
+	Long: `Create the off-chain record for a project after its creation transaction
+confirms. The API checks that you are the project's on-chain owner.
 
-'tx run' registers the creation transaction, so the API writes the project
-record when it confirms. Register then answers 409 (already registered).
+Flow:
+  1. andamio tx run /v2/tx/instance/owner/project/create --body '...' --skey ... --tx-type project_create
+     (waits for confirmation; with --output json, build_response holds the project_id)
+  2. andamio project owner register --project-id <id> --title "My Project"
 
-Typical flow:
-  1. andamio tx run /v2/tx/instance/owner/project/create --body '...' --skey ... --tx-type project_create \
-       --metadata title="My Project" --metadata description="..."
-  2. andamio project owner update --project-id <id> --public
+If the project is already registered (409), register posts the same fields to
+the update route instead and, in text output, says so on stderr. Change the
+title, description or image later with 'andamio project owner update'.
 
-Recovery examples:
+The API stores only the title, description and image URL; it ignores
+--video-url, --category and --public.
+
+Examples:
   andamio project owner register --project-id <id> --title "My Project"
-  andamio project owner register --project-id <id> --title "My Project" --public`,
+  andamio project owner register --project-id <id> --title "My Project" --description "Build things"`,
 	RunE: runProjectOwnerRegister,
 }
 
 func init() {
 	projectCmd.AddCommand(projectOwnerCmd)
 	projectOwnerCmd.AddCommand(projectOwnerListCmd)
-	projectOwnerCmd.AddCommand(projectOwnerCreateCmd)
 	projectOwnerCmd.AddCommand(projectOwnerUpdateCmd)
 	projectOwnerCmd.AddCommand(projectOwnerRegisterCmd)
-
-	// create flags
-	projectOwnerCreateCmd.Flags().String("project-id", "", "Project ID (required — derived from on-chain NFT policy)")
-	projectOwnerCreateCmd.MarkFlagRequired("project-id")
-	projectOwnerCreateCmd.Flags().String("title", "", "Project title")
-	projectOwnerCreateCmd.Flags().String("description", "", "Project description")
-	projectOwnerCreateCmd.Flags().String("image-url", "", "Project image URL")
-	projectOwnerCreateCmd.Flags().String("video-url", "", "Project video URL")
-	projectOwnerCreateCmd.Flags().String("category", "", "Project category")
-	projectOwnerCreateCmd.Flags().Bool("public", false, "Make project publicly visible")
-	projectOwnerCreateCmd.Flags().String("pending-tx-hash", "", "Transaction hash of the pending on-chain creation (required)")
-	projectOwnerCreateCmd.MarkFlagRequired("pending-tx-hash")
 
 	// update flags
 	projectOwnerUpdateCmd.Flags().String("project-id", "", "Project ID (required)")
@@ -114,66 +90,6 @@ func init() {
 	projectOwnerRegisterCmd.Flags().String("video-url", "", "Project video URL")
 	projectOwnerRegisterCmd.Flags().String("category", "", "Project category")
 	projectOwnerRegisterCmd.Flags().Bool("public", false, "Make project publicly visible")
-}
-
-func runProjectOwnerCreate(cmd *cobra.Command, args []string) error {
-	projectID, _ := cmd.Flags().GetString("project-id")
-	title, _ := cmd.Flags().GetString("title")
-	description, _ := cmd.Flags().GetString("description")
-	imageURL, _ := cmd.Flags().GetString("image-url")
-	videoURL, _ := cmd.Flags().GetString("video-url")
-	category, _ := cmd.Flags().GetString("category")
-	isPublic, _ := cmd.Flags().GetBool("public")
-	pendingTxHash, _ := cmd.Flags().GetString("pending-tx-hash")
-	isJSON := output.GetFormat() == output.FormatJSON
-
-	payload := map[string]interface{}{
-		"project_id":      projectID,
-		"pending_tx_hash": pendingTxHash,
-	}
-	if title != "" {
-		payload["title"] = title
-	}
-	if description != "" {
-		payload["description"] = description
-	}
-	if imageURL != "" {
-		payload["image_url"] = imageURL
-	}
-	if videoURL != "" {
-		payload["video_url"] = videoURL
-	}
-	if category != "" {
-		payload["category"] = category
-	}
-	if cmd.Flags().Changed("public") {
-		payload["is_public"] = isPublic
-	}
-
-	cfg, err := config.Load()
-	if err != nil {
-		return err
-	}
-
-	if !isJSON {
-		fmt.Fprintf(os.Stderr, "Creating project: %s\n", projectID)
-	}
-
-	c := client.New(cfg)
-	var resp map[string]interface{}
-	if err := c.Post(cmd.Context(), "/api/v2/project/owner/project/create", payload, &resp); err != nil {
-		return fmt.Errorf("failed to create project: %w", err)
-	}
-
-	if isJSON {
-		return output.PrintJSON(resp)
-	}
-
-	fmt.Fprintf(os.Stderr, "Project created.\n")
-	if id, ok := resp["project_id"].(string); ok {
-		fmt.Printf("project_id: %s\n", id)
-	}
-	return nil
 }
 
 func runProjectOwnerUpdate(cmd *cobra.Command, args []string) error {
@@ -280,7 +196,10 @@ func runProjectOwnerRegister(cmd *cobra.Command, args []string) error {
 
 	c := client.New(cfg)
 	var resp map[string]interface{}
-	if err := c.Post(cmd.Context(), "/api/v2/project/owner/project/register", payload, &resp); err != nil {
+	updated, err := registerOrUpdate(cmd.Context(), c,
+		"/api/v2/project/owner/project/register", "/api/v2/project/owner/project/update",
+		"project_id", payload, &resp)
+	if err != nil {
 		return fmt.Errorf("failed to register project: %w", err)
 	}
 
@@ -288,7 +207,11 @@ func runProjectOwnerRegister(cmd *cobra.Command, args []string) error {
 		return output.PrintJSON(resp)
 	}
 
-	fmt.Fprintf(os.Stderr, "Project registered.\n")
+	if updated {
+		fmt.Fprintf(os.Stderr, "Project already registered; updated it with the given fields.\n")
+	} else {
+		fmt.Fprintf(os.Stderr, "Project registered.\n")
+	}
 	if id, ok := resp["project_id"].(string); ok {
 		fmt.Printf("project_id: %s\n", id)
 	}

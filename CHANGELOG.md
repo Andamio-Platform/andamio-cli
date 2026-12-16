@@ -8,9 +8,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 
+- **A course is created with `course owner register` after its transaction confirms** (#234). The documented flow was `tx run` for `course_create` with `--metadata title=...`, relying on the API to write the course record from the registration metadata. The API is moving to creating the record only through the owner register route, which checks that the caller is the course's on-chain owner. The flow is now `tx run` (no `--metadata`), wait for confirmation, then `course owner register --course-id <id> --title ...`. When the course is already registered (409), `register` updates it with the same fields instead and, in text output, says so on stderr, so the flow works against the API before and after that change. `register` is no longer described as recovery only. A script that treated exit 6 from `register` as "already registered" now gets exit 0 after the update. The deprecated `course owner create` registers the same way.
+
+- **A project is created with `project owner register` after its transaction confirms** (#235). As for courses: the flow is now `tx run` for `project_create` (no `--metadata`), wait for confirmation, then `project owner register --project-id <id> --title ...`. When the project is already registered (409), `register` updates it with the same fields instead and, in text output, says so on stderr; it exits 0, not 6. The API stores only the title, description and image URL for a project, so `register` help now says `--video-url`, `--category` and `--public` are ignored. `register` is no longer described as recovery only.
+
 - **Submit-URL examples no longer name blockfrost.io** (#231). blockfrost.io closes its preprod API on 30 Dec 2026 and its mainnet API on 31 Jan 2027. `config set-submit-url`, `config set-submit-header` and `tx submit` help, the redirect error and the lifecycle docs now use a generic `https://<your-submit-api>/tx/submit`. The README keeps one working example, Demeter's Blockfrost-compatible API, and says it is an example, not a requirement. Submitting works as before: any submit API that accepts a raw CBOR transaction.
 
 - **`project task verify-hash` counts unverifiable tasks separately.** A task whose hash cannot be recomputed (its row has `error` set) is no longer counted in `mismatches`. It is counted in a new `unverifiable` field in the JSON output and in the summary line, and the text output marks it with `?` instead of a cross. `mismatches` now means only that the recomputed hash differs. A script that read `mismatches > 0` as "something needs attention" should check `unverifiable` as well.
+
+### Removed
+
+- **`project owner create` is removed, outside a major version** (#235). It posted to `/api/v2/project/owner/project/create`, a route the API does not serve, so it never worked. It exits 4 (`kind: removed_command`) and points at `tx run` for `project_create` followed by `project owner register`.
 
 ### Fixed
 

@@ -355,6 +355,7 @@ func TestNoSourceFileCallsARetiredRoute(t *testing.T) {
 	forbidden := []string{
 		"/course/student/",
 		"/project/contributor/",
+		"/project/owner/project/create",
 	}
 
 	allowed := func(path, route string) bool {
@@ -598,6 +599,24 @@ func TestRetiredCommand_UnderAuthGatedGroup_SkipsAuth(t *testing.T) {
 	}
 	if parsed["kind"] != "removed_command" {
 		t.Errorf("kind = %q, want removed_command", parsed["kind"])
+	}
+}
+
+// `project owner create` posted to a route the API does not serve. Its stub
+// points at register, which creates the record after the create transaction.
+func TestRetiredCommand_ProjectOwnerCreate_PointsAtRegister(t *testing.T) {
+	bin := buildTestBinary(t)
+	stdout, stderr, code := runRetired(t, bin, "project", "owner", "create", "--project-id", "p", "--pending-tx-hash", "h")
+	if code != 4 {
+		t.Fatalf("exit code = %d, want 4 (removed command)\nstderr: %s", code, stderr)
+	}
+	for _, want := range []string{"'andamio project owner create' was removed from Andamio CLI.", "project owner register"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr missing %q:\n%s", want, stderr)
+		}
+	}
+	if stdout != "" {
+		t.Errorf("retired command wrote to stdout (%q)", stdout)
 	}
 }
 
