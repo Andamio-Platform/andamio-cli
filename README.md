@@ -459,15 +459,15 @@ andamio tx run /v2/tx/instance/owner/course/create \
   --tx-type course_create
 ```
 
-This creates the course on-chain and **auto-registers** it in the DB. The response includes the `course_id`.
+This creates the course on-chain and waits for the transaction to confirm. The response includes the `course_id`.
 
-### 2. Set Course Metadata
+### 2. Register the Course
 
 ```bash
-andamio course owner update --course-id <id> --title "My Course" --description "..." --public
+andamio course owner register --course-id <id> --title "My Course" --description "..." --public
 ```
 
-Use `update`, not `create` or `register` — the course was already registered by the TX in step 1.
+This creates the course record with its metadata; the API checks that you are the course's on-chain owner. If the course is already registered (409), `register` updates it with the same fields instead. Change the title, description, media or visibility later with `course owner update`.
 
 ### 3. Prepare Module Content
 
@@ -527,7 +527,7 @@ This time without `--create`, because the modules already exist. Lessons, introd
 - **On-chain modules cannot return to DRAFT**: Since Andamio API 2.6.0, `update-module-status --status DRAFT` is refused for a module on chain. Import skips SLT updates for non-DRAFT modules and still updates the rest.
 - **Module hash ordering is non-deterministic**: On-chain token names (slt_hashes) don't sort in the same order as your module codes. Check the register response to map hashes to codes.
 - **`publish-module` does not publish on-chain**: To publish modules on-chain, use `course teacher mint-modules`. Since Andamio API 2.6.0, `publish-module` writes nothing. To confirm a module is live, check `module_status` and `is_live` in `andamio course modules <id> --output json`.
-- **`course owner register` vs `update`**: After `tx run` with `course_create`, the course is auto-registered. Use `update` to set metadata. `register` is only needed when auto-registration failed. `create` is deprecated and does the same as `register`.
+- **`course owner register` vs `update`**: After `tx run` with `course_create` confirms, run `register` to create the course record with its metadata; on a 409 (already registered) it updates the course with the same fields. Use `update` for later changes. `create` is deprecated and does the same as `register`.
 
 ## Project Tasks
 

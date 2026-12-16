@@ -17,6 +17,32 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// registerOrUpdate posts payload to registerPath. When the record already
+// exists (409), it posts the same fields, minus idKey, to updatePath as
+// {idKey: id, "data": {...}} and reports updated=true. With no fields besides
+// idKey there is nothing to update, and the 409 is returned as it came.
+func registerOrUpdate(ctx context.Context, c *client.Client, registerPath, updatePath, idKey string, payload map[string]interface{}, resp *map[string]interface{}) (updated bool, err error) {
+	err = c.Post(ctx, registerPath, payload, resp)
+	var conflict *apierr.ConflictError
+	if err == nil || !errors.As(err, &conflict) {
+		return false, err
+	}
+	data := map[string]interface{}{}
+	for k, v := range payload {
+		if k != idKey {
+			data[k] = v
+		}
+	}
+	if len(data) == 0 {
+		return false, err
+	}
+	update := map[string]interface{}{idKey: payload[idKey], "data": data}
+	if err := c.Post(ctx, updatePath, update, resp); err != nil {
+		return false, fmt.Errorf("already registered, and the update failed: %w", err)
+	}
+	return true, nil
+}
+
 // jwtAuthPreRunE is a shared PersistentPreRunE that chains with root (for --output flag)
 // and checks for JWT authentication. Used by all role-based parent commands.
 func jwtAuthPreRunE(cmd *cobra.Command, args []string) error {

@@ -56,20 +56,20 @@ Examples:
 
 var courseOwnerRegisterCmd = &cobra.Command{
 	Use:   "register",
-	Short: "Register an on-chain course that has no off-chain record (recovery)",
-	Long: `Register a course that exists on-chain but has no off-chain record. This is
-for recovery only: a course whose creation transaction was never registered
-with the Andamio API, or whose pending record expired.
+	Short: "Create the off-chain record for a course you created on-chain",
+	Long: `Create the off-chain record for a course that exists on-chain, with its title
+and other metadata. The API checks that you are the course's on-chain owner.
 
-'tx run' registers the creation transaction, so the API writes the course
-record when it confirms. Register then answers 409 (already registered).
+Run it after the create transaction confirms. If the course is already
+registered (409), register updates it with the same fields instead and, in
+text output, says so on stderr.
 
-Typical flow:
-  1. andamio tx run /v2/tx/instance/owner/course/create --body '...' --skey ... --tx-type course_create \
-       --metadata title="My Course" --metadata description="..."
-  2. andamio course owner update --course-id <id> --public
+Flow:
+  1. andamio tx run /v2/tx/instance/owner/course/create --body '...' --skey ... --tx-type course_create
+     (waits for confirmation and prints the course_id)
+  2. andamio course owner register --course-id <id> --title "My Course" --description "..."
 
-Recovery examples:
+Examples:
   andamio course owner register --course-id <id> --title "My Course"
   andamio course owner register --course-id <id> --title "My Course" --public`,
 	RunE: runCourseOwnerRegister,
@@ -229,8 +229,9 @@ func runCourseOwnerRegister(cmd *cobra.Command, args []string) error {
 	return registerCourse(cmd, true)
 }
 
-// registerCourse posts the course's metadata to the register route. Only
-// register requires a title; the deprecated create never did.
+// registerCourse posts the course's metadata to the register route, and on a
+// 409 to the update route (registerOrUpdate). Only register requires a title;
+// the deprecated create never did.
 func registerCourse(cmd *cobra.Command, requireTitle bool) error {
 	courseID, _ := cmd.Flags().GetString("course-id")
 	isJSON := output.GetFormat() == output.FormatJSON
@@ -273,7 +274,10 @@ func registerCourse(cmd *cobra.Command, requireTitle bool) error {
 
 	c := client.New(cfg)
 	var resp map[string]interface{}
-	if err := c.Post(cmd.Context(), "/api/v2/course/owner/course/register", payload, &resp); err != nil {
+	updated, err := registerOrUpdate(cmd.Context(), c,
+		"/api/v2/course/owner/course/register", "/api/v2/course/owner/course/update",
+		"course_id", payload, &resp)
+	if err != nil {
 		return fmt.Errorf("failed to register course: %w", err)
 	}
 
@@ -281,6 +285,10 @@ func registerCourse(cmd *cobra.Command, requireTitle bool) error {
 		return output.PrintJSON(resp)
 	}
 
+	if updated {
+		fmt.Fprintf(os.Stderr, "Course already registered; updated it with the given fields.\n")
+		return nil
+	}
 	fmt.Fprintf(os.Stderr, "Course registered.\n")
 	return nil
 }

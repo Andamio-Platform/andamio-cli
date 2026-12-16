@@ -61,30 +61,24 @@ andamio tx run /v2/tx/instance/owner/course/create \
   --body '{"alias":"<your-alias>"}' \
   --skey ./payment.skey \
   --tx-type course_create \
-  --instance-id <course-id> \
-  --metadata title="My Course" \
-  --metadata description="What the course teaches"
+  --instance-id <course-id>
 ```
 
 The build response includes the `course_id`. Save it -- every subsequent command references it.
 
-`tx run` registers the transaction with the API, so the API writes the course record when the transaction confirms, with the `title`, `description` and `image_url` passed as `--metadata`. There is no separate register step.
+**Verify**: Wait for `state: updated` in the poll output, confirming the transaction is on chain.
 
-**Verify**: Wait for `state: updated` in the poll output, confirming both chain and DB are in sync.
+### Step 2: Register the course
 
-### Step 2: Set the rest of the course metadata (optional)
-
-Change the title or description, or set what `--metadata` does not carry:
+Create the course record with its title and other metadata. The API checks that you are the course's on-chain owner.
 
 ```bash
-andamio course owner update --course-id <course-id> \
-  --video-url "https://example.com/video.mp4" \
-  --public
+andamio course owner register --course-id <course-id> \
+  --title "My Course" \
+  --description "What the course teaches"
 ```
 
-Flags: `--title`, `--description`, `--image-url`, `--video-url`, `--public`, `--live`. Only flags you include are sent.
-
-`course owner register` is for recovery only: a course that exists on-chain but whose creation transaction was never registered with the API, or whose pending record expired. After `tx run` it answers 409 (already registered).
+Flags: `--title` (required), `--description`, `--image-url`, `--video-url`, `--category`, `--public`. If the course is already registered (409), `register` updates it with the same fields instead, and in text output says so on stderr. Change the title, description, media or visibility later with `course owner update`.
 
 **Verify**: Confirm the course exists:
 
@@ -492,8 +486,8 @@ Recommended sequence for creating a course with modules:
 
 | Step | Command | Result |
 |------|---------|--------|
-| 1 | `tx run .../course/create --metadata title=...` | Course minted on-chain, DB record created with its title |
-| 2 | `course owner update` (optional) | Remaining course metadata stored in DB |
+| 1 | `tx run .../course/create` | Course minted on-chain |
+| 2 | `course owner register --title ...` | Course record created in DB with its metadata |
 | 3 | Prepare `outline.md`, `lesson-N.md` files | Local content ready |
 | 4 | `course import --create` | DRAFT module in DB with SLT hash |
 | 5 | `tx run .../modules/manage` | Modules minted on-chain, read as ON_CHAIN once indexed |
