@@ -64,7 +64,7 @@ andamio tx run /v2/tx/instance/owner/course/create \
   --instance-id <course-id>
 ```
 
-The build response includes the `course_id`. Save it -- every subsequent command references it.
+The build response includes the `course_id`; with `--output json`, `tx run` prints it under `build_response`. Save it -- every subsequent command references it.
 
 **Verify**: Wait for `state: updated` in the poll output, confirming the transaction is on chain.
 

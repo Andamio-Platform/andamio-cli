@@ -66,7 +66,7 @@ text output, says so on stderr.
 
 Flow:
   1. andamio tx run /v2/tx/instance/owner/course/create --body '...' --skey ... --tx-type course_create
-     (waits for confirmation and prints the course_id)
+     (waits for confirmation; with --output json, build_response holds the course_id)
   2. andamio course owner register --course-id <id> --title "My Course" --description "..."
 
 Examples:
