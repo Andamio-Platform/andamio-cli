@@ -79,12 +79,12 @@ func TestTokenList_FallsBackToLegacyPathOn404(t *testing.T) {
 	}
 }
 
-// registerTestCmd carries the flags registerCourse reads, without touching the
-// package-level commands' flag state.
+// registerTestCmd carries the flags of course and project owner register,
+// without touching the package-level commands' flag state.
 func registerTestCmd(t *testing.T, args map[string]string) *cobra.Command {
 	t.Helper()
 	cmd := &cobra.Command{}
-	for _, name := range []string{"course-id", "title", "description", "image-url", "video-url", "category", "tx-hash", "pending-tx-hash"} {
+	for _, name := range []string{"course-id", "project-id", "title", "description", "image-url", "video-url", "category", "tx-hash", "pending-tx-hash"} {
 		cmd.Flags().String(name, "", "")
 	}
 	cmd.Flags().Bool("public", false, "")

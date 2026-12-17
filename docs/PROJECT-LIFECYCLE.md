@@ -8,8 +8,8 @@ Before starting, you need:
 
 1. **API key** -- stored via `andamio auth login --api-key <key>`
 2. **User JWT** -- obtained via `andamio user login` (browser wallet signing) or `andamio user login --skey <path> --alias <name>` (headless)
-3. **Submit URL** -- configured via `andamio config set-submit-url <url>` (e.g., Blockfrost submit endpoint)
-4. **Submit headers** -- if required by your submit provider: `andamio config set-submit-header project_id <blockfrost-id>`
+3. **Submit URL** -- configured via `andamio config set-submit-url <url>` (the full submit route of any submit API that accepts raw CBOR)
+4. **Submit headers** -- if required by your submit provider: `andamio config set-submit-header <header-name> <your-api-key>`
 5. **Signing key** -- a Cardano `.skey` file for transaction signing
 
 Verify your setup:
@@ -30,31 +30,38 @@ andamio tx run /v2/tx/instance/owner/project/create \
   --body '{"alias":"<your-alias>"}' \
   --skey ./payment.skey \
   --tx-type project_create \
-  --instance-id <project-id> \
-  --metadata title="My Project" \
-  --metadata description="A detailed description of the project"
+  --instance-id <project-id>
 ```
 
-Wait for the command to report `updated` status. This means the transaction is confirmed on-chain and the database has synced. See [TX-LIFECYCLE.md](TX-LIFECYCLE.md) for details on transaction states and recovery.
+The build response includes the `project_id`; with `--output json`, `tx run` prints it under `build_response`. Save it -- every subsequent command references it.
 
-`tx run` registers the transaction with the API, so the API writes the project record when the transaction confirms, with the `title`, `description` and `image_url` passed as `--metadata`. There is no separate register step.
+Wait for the command to report `updated` status. This means the transaction is confirmed on chain. See [TX-LIFECYCLE.md](TX-LIFECYCLE.md) for details on transaction states and recovery.
 
-### Step 2: Update project metadata (optional)
+### Step 2: Register the project
 
-Change the title or description, or add images and visibility settings:
+Create the project record with its title and other metadata. The API checks that you are the project's on-chain owner.
+
+```bash
+andamio project owner register --project-id <project-id> \
+  --title "My Project" \
+  --description "A detailed description of the project" \
+  --image-url "https://example.com/image.png"
+```
+
+`--title` is required. If the project is already registered (409), `register` updates it with the same fields instead, and in text output says so on stderr.
+
+### Step 3: Update project metadata (optional)
+
+Change the title, description or image later:
 
 ```bash
 andamio project owner update --project-id <project-id> \
   --title "My Project" \
   --description "A detailed description of the project" \
-  --image-url "https://example.com/image.png" \
-  --video-url "https://example.com/video.mp4" \
-  --public
+  --image-url "https://example.com/image.png"
 ```
 
 Only flags you include are sent -- omitted fields remain unchanged.
-
-`project owner register` is for recovery only: a project that exists on-chain but whose creation transaction was never registered with the API, or whose pending record expired. After `tx run` it answers 409 (already registered).
 
 ### Verify creation
 
@@ -284,7 +291,7 @@ andamio project task compute-hash --file tasks/my-project/001-fix-login-bug.md
 andamio project task verify-hash <project-id>
 ```
 
-This compares the locally computed hashes against the on-chain values and reports any mismatches.
+This compares the locally computed hashes against the on-chain values and reports any mismatches. A task whose hash cannot be recomputed (a reward token name that is not valid UTF-8, for example) is reported as unverifiable, with the reason in `error`, and is not counted as a mismatch.
 
 ## Troubleshooting
 
@@ -329,14 +336,15 @@ Recommended project lifecycle sequence from creation to contributor credential:
 
 | Step | Role | Command | On-chain? |
 |------|------|---------|-----------|
-| 1 | Owner | `tx run .../project/create --metadata title=...` | Yes |
-| 2 | Owner | `project owner update` (optional) | No |
-| 3 | Manager | `project task create` | No |
-| 4 | Manager | `project task export` / edit / `project task import` | No |
-| 5 | Manager | `tx run .../tasks/manage` | Yes |
-| 6 | Contributor | `tx run .../contributor/commit` | Yes |
-| 7 | Contributor | `project contributor update --evidence-file` | No |
-| 8 | Manager | `tx run .../tasks/assess` | Yes |
-| 9 | Contributor | `tx run .../contributor/credential/claim` | Yes |
+| 1 | Owner | `tx run .../project/create` | Yes |
+| 2 | Owner | `project owner register --title ...` | No |
+| 3 | Owner | `project owner update` (optional) | No |
+| 4 | Manager | `project task create` | No |
+| 5 | Manager | `project task export` / edit / `project task import` | No |
+| 6 | Manager | `tx run .../tasks/manage` | Yes |
+| 7 | Contributor | `tx run .../contributor/commit` | Yes |
+| 8 | Contributor | `project contributor update --evidence-file` | No |
+| 9 | Manager | `tx run .../tasks/assess` | Yes |
+| 10 | Contributor | `tx run .../contributor/credential/claim` | Yes |
 
-Steps 1, 5, 6, 8, and 9 are on-chain transactions that follow the 5-step pipeline described in [TX-LIFECYCLE.md](TX-LIFECYCLE.md). All other steps are off-chain API calls or local operations.
+Steps 1, 6, 7, 9, and 10 are on-chain transactions that follow the 5-step pipeline described in [TX-LIFECYCLE.md](TX-LIFECYCLE.md). All other steps are off-chain API calls or local operations.

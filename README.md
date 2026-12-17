@@ -26,20 +26,35 @@ The CLI is built to be driven by programs as well as people. Every list and get 
 brew install Andamio-Platform/tap/andamio-cli
 ```
 
+If Homebrew reports that it cannot parse the cask, your Homebrew is too old for it. Run `brew update` and install again.
+
 ### Download a release
 
 Prebuilt binaries for macOS, Linux, and Windows are available on the [Releases page](https://github.com/Andamio-Platform/andamio-cli/releases/latest).
 
-Download the archive for your platform, extract it, and move the binary to your PATH:
+Download the archive for your platform and check it against the published checksums. This example is for macOS on Apple Silicon, and `VERSION` resolves to the latest release:
 
 ```bash
-# Example: macOS Apple Silicon. VERSION resolves to the latest release.
-VERSION=$(curl -sLo /dev/null -w '%{url_effective}' https://github.com/Andamio-Platform/andamio-cli/releases/latest | sed 's|.*/v||')
-curl -sLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/andamio_${VERSION}_darwin_arm64.tar.gz"
-curl -sLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/checksums.txt"
-shasum -a 256 --check --ignore-missing checksums.txt
-tar xzf "andamio_${VERSION}_darwin_arm64.tar.gz"
-sudo mv andamio /usr/local/bin/
+VERSION=$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/Andamio-Platform/andamio-cli/releases/latest | sed -n 's|.*/tag/v||p')
+: "${VERSION:?could not resolve the latest release}" &&
+  curl -fsSLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/andamio_${VERSION}_darwin_arm64.tar.gz" &&
+  curl -fsSLO "https://github.com/Andamio-Platform/andamio-cli/releases/download/v${VERSION}/checksums.txt" &&
+  shasum -a 256 --check --ignore-missing checksums.txt
+```
+
+From v1.4.0 on, you can also check that the archive was built by this repository's GitHub Actions. This needs the [GitHub CLI](https://cli.github.com) 2.49 or later, logged in with `gh auth login`:
+
+```bash
+gh attestation verify "andamio_${VERSION}_darwin_arm64.tar.gz" --repo Andamio-Platform/andamio-cli
+```
+
+It exits 0 when the archive matches its build record. `HTTP 404: Not Found` means GitHub has no build record for that exact file: it was changed, it came from somewhere else, or it is a release older than v1.4.0.
+
+Then extract it and move the binary to your PATH:
+
+```bash
+tar xzf "andamio_${VERSION}_darwin_arm64.tar.gz" &&
+  sudo mv andamio /usr/local/bin/
 ```
 
 Available platforms: `darwin_arm64`, `darwin_amd64`, `linux_amd64`, `linux_arm64`, `windows_amd64`, `windows_arm64`.
@@ -152,7 +167,7 @@ Both come from the same classification, so they never disagree.
 | 1 | `verify` | The update was accepted, but the read-back did not confirm the stored value (`course import-assignment`) — inspect, don't retry blindly |
 | 2 | `not_found` | Resource doesn't exist |
 | 3 | `auth` | No credentials, or 401 / 403 |
-| 4 | `removed_command` | Command was retired in 1.0 |
+| 4 | `removed_command` | Command was retired |
 | 5 | `unreachable` | The request never reached the service |
 | 6 | `conflict` | Conflicts with existing state |
 | 7 | `tier_limit` | Your plan does not permit this action — revoke, upgrade or subscribe; not retryable |
@@ -454,18 +469,19 @@ The full workflow for creating a course from scratch. Each step builds on the pr
 andamio tx run /v2/tx/instance/owner/course/create \
   --body '{"alias":"my-alias","teachers":["my-alias"],"initiator_data":{"change_address":"addr_test1...","used_addresses":["addr_test1..."]}}' \
   --skey ./payment.skey \
-  --tx-type course_create
+  --tx-type course_create \
+  --output json
 ```
 
-This creates the course on-chain and **auto-registers** it in the DB. The response includes the `course_id`.
+This creates the course on-chain and waits for the transaction to confirm. With `--output json`, `build_response` holds the `course_id`.
 
-### 2. Set Course Metadata
+### 2. Register the Course
 
 ```bash
-andamio course owner update --course-id <id> --title "My Course" --description "..." --public
+andamio course owner register --course-id <id> --title "My Course" --description "..." --public
 ```
 
-Use `update`, not `create` or `register` — the course was already registered by the TX in step 1.
+This creates the course record with its metadata; the API checks that you are the course's on-chain owner. If the course is already registered (409), `register` updates it with the same fields instead. Change the title, description, media or visibility later with `course owner update`.
 
 ### 3. Prepare Module Content
 
@@ -525,7 +541,29 @@ This time without `--create`, because the modules already exist. Lessons, introd
 - **On-chain modules cannot return to DRAFT**: Since Andamio API 2.6.0, `update-module-status --status DRAFT` is refused for a module on chain. Import skips SLT updates for non-DRAFT modules and still updates the rest.
 - **Module hash ordering is non-deterministic**: On-chain token names (slt_hashes) don't sort in the same order as your module codes. Check the register response to map hashes to codes.
 - **`publish-module` does not publish on-chain**: To publish modules on-chain, use `course teacher mint-modules`. Since Andamio API 2.6.0, `publish-module` writes nothing. To confirm a module is live, check `module_status` and `is_live` in `andamio course modules <id> --output json`.
-- **`course owner register` vs `update`**: After `tx run` with `course_create`, the course is auto-registered. Use `update` to set metadata. `register` is only needed when auto-registration failed. `create` is deprecated and does the same as `register`.
+- **`course owner register` vs `update`**: After `tx run` with `course_create` confirms, run `register` to create the course record with its metadata; on a 409 (already registered) it updates the course with the same fields. Use `update` for later changes. `create` is deprecated and does the same as `register`.
+
+## Project Creation Workflow
+
+### 1. Create the Project On-Chain
+
+```bash
+andamio tx run /v2/tx/instance/owner/project/create \
+  --body '{"alias":"my-alias"}' \
+  --skey ./payment.skey \
+  --tx-type project_create \
+  --output json
+```
+
+This creates the project on-chain and waits for the transaction to confirm. With `--output json`, `build_response` holds the `project_id`.
+
+### 2. Register the Project
+
+```bash
+andamio project owner register --project-id <id> --title "My Project" --description "..."
+```
+
+This creates the project record; the API checks that you are the project's on-chain owner. If the project is already registered (409), `register` updates it with the same fields instead. The API stores only the title, description and image URL. Change them later with `project owner update`. See [docs/PROJECT-LIFECYCLE.md](docs/PROJECT-LIFECYCLE.md) for the full flow.
 
 ## Project Tasks
 
@@ -634,7 +672,7 @@ The CLI works with two Cardano networks. Start on preprod for development.
 | App | [preprod.app.andamio.io](https://preprod.app.andamio.io) | [app.andamio.io](https://app.andamio.io) |
 | API key | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) (select preprod) | [app.andamio.io/api-setup](https://app.andamio.io/api-setup) |
 | Access Token | Free (test ADA) | Requires real ADA |
-| Submit URL (Blockfrost) | `https://cardano-preprod.blockfrost.io/api/v0/tx/submit` | `https://cardano-mainnet.blockfrost.io/api/v0/tx/submit` |
+| Submit URL (working example: Demeter) | `https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0/tx/submit` | `https://cardano-mainnet.blockfrost-m1.dmtr.host/api/v0/tx/submit` |
 
 Switch networks:
 
@@ -644,14 +682,16 @@ andamio config set-url https://mainnet.api.andamio.io
 
 ### Submitting transactions
 
-The Andamio API builds transactions but never submits them for you. `tx run` and `tx submit` send the signed transaction to a Cardano submit API that you configure. Blockfrost is the default choice: create a free project at [blockfrost.io](https://blockfrost.io) for the network you're on, then:
+The Andamio API builds transactions but never submits them for you. `tx run` and `tx submit` send the signed transaction to a Cardano submit API that you configure. Any submit API that accepts a raw CBOR transaction (`Content-Type: application/cbor`) works: a hosted provider, or your own.
+
+**Working example: Demeter.** [Demeter](https://demeter.run) has a free tier on preprod and mainnet. Create a project, add a Blockfrost-compatible API port for the network you're on, and copy its API key. Then:
 
 ```bash
-andamio config set-submit-url https://cardano-preprod.blockfrost.io/api/v0/tx/submit
-andamio config set-submit-header project_id <your-blockfrost-project-id>
+andamio config set-submit-url https://cardano-preprod.blockfrost-m1.dmtr.host/api/v0/tx/submit
+andamio config set-submit-header dmtr-api-key <your-demeter-api-key>
 ```
 
-Use the full URL, ending in `/api/v0/tx/submit`. A Blockfrost project belongs to one network, so switching networks means a different project ID as well as a different URL. Any other submit API that accepts raw CBOR (`Content-Type: application/cbor`) works the same way.
+Use the full URL, ending in `/api/v0/tx/submit`, not the base URL. A port belongs to one network, so switching networks means a different key as well as a different URL. Demeter's free tier asks you to enroll a project within 30 days of creating it to keep it free; see [demeter.run/free-tier](https://demeter.run/free-tier). Demeter is an example, not a requirement: Andamio has no arrangement with it.
 
 **Important:**
 - API keys are network-specific — a preprod key won't work on mainnet

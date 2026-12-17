@@ -32,7 +32,7 @@ andamio tx sign --tx <unsigned_hex> --skey payment.skey
 
 ### 3. SUBMIT
 
-Posts the signed transaction as `application/cbor` to the configured submit endpoint. The submit URL and headers are set via `config set-submit-url` and `config set-submit-header` (e.g., for Blockfrost).
+Posts the signed transaction as `application/cbor` to the configured submit endpoint. The submit URL and headers are set via `config set-submit-url` and `config set-submit-header` (e.g., for a provider's API key).
 
 ```bash
 andamio tx submit --tx <signed_hex>

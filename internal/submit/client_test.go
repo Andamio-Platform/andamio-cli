@@ -1,13 +1,14 @@
 package submit
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
 
-// A wrong submit path on Blockfrost answers 301 to its homepage, which
+// A wrong submit path on some providers answers 301 to their homepage, which
 // answers 200. Following that redirect used to turn a failed submit into
 // a success. The redirect must be reported as an error, and the redirect
 // target must never be requested.
@@ -32,6 +33,28 @@ func TestSubmitTransactionRedirectIsAnError(t *testing.T) {
 	}
 	if homepageHit {
 		t.Error("redirect was followed: the redirect target was requested")
+	}
+}
+
+// A provider that refuses the API key may answer 401 or 403 with an empty
+// body. The error must still say what to check.
+func TestSubmitTransactionAuthErrorNamesTheKeyHeader(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(status)
+		}))
+
+		_, err := SubmitTransaction(srv.URL+"/api/v0/tx/submit", "84a0", []string{"dmtr-api-key: wrong"})
+		srv.Close()
+		if err == nil {
+			t.Fatalf("status %d: expected an error, got success", status)
+		}
+		if !strings.Contains(err.Error(), fmt.Sprintf("submit API error %d", status)) {
+			t.Errorf("status %d: error should name the status, got: %v", status, err)
+		}
+		if !strings.Contains(err.Error(), "set-submit-header") {
+			t.Errorf("status %d: error should point to the API key header, got: %v", status, err)
+		}
 	}
 }
 

@@ -173,14 +173,6 @@ andamio project manager qualified-contributors
 name: project-id | shorthand:  | type: string
 andamio project owner
 andamio project owner create
-name: category | shorthand:  | type: string
-name: description | shorthand:  | type: string
-name: image-url | shorthand:  | type: string
-name: pending-tx-hash | shorthand:  | type: string
-name: project-id | shorthand:  | type: string
-name: public | shorthand:  | type: bool
-name: title | shorthand:  | type: string
-name: video-url | shorthand:  | type: string
 andamio project owner list
 andamio project owner register
 name: category | shorthand:  | type: string

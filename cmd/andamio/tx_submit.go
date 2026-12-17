@@ -20,11 +20,11 @@ var txSubmitCmd = &cobra.Command{
 The submit URL can be provided via --submit-url flag or configured with:
   andamio config set-submit-url <url>
 
-Custom headers (e.g., for Blockfrost API key) can be passed with --submit-header.
+Custom headers (e.g., a submit provider's API key) can be passed with --submit-header.
 
 Examples:
   andamio tx submit --tx 84a4... --submit-url https://submit.example.com --output json
-  andamio tx submit --tx-file signed.cbor --submit-header "project_id: preprodABC123"`,
+  andamio tx submit --tx-file signed.cbor --submit-header "<header-name>: <your-api-key>"`,
 	RunE: runTxSubmit,
 }
 
