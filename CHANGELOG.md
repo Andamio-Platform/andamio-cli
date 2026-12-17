@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.4.0-rc.2] - 2026-12-17
+
+Andamio API: 2.8.0
+
 ### Changed
 
 - **`project task mint` links each task record to its task on chain** (#226). After signing and before submitting, it sets each task's hash and approves it through `POST /v2/project/manager/tasks/batch-status`, the only way the Andamio API links the two. The API answers each task on its own; if any task's hash cannot be set, nothing is submitted and the command names each failed task with the API's reason. Tasks whose hash was set are APPROVED, and the command mints an APPROVED task when the hash it holds is the one its data produces, so running it again picks them up. The `--dry-run --output json` task summary gains `set_task_hash`.
