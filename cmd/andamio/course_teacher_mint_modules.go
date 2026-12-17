@@ -342,7 +342,7 @@ func runCourseTeacherMintModules(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	if err := runManageTx(cmd, cfg, c, modulesManageEndpoint, modulesManageTxType, courseID, body, "Modules minted."); err != nil {
+	if err := runManageTx(cmd, cfg, c, modulesManageEndpoint, modulesManageTxType, courseID, body, nil, "Modules minted."); err != nil {
 		return err
 	}
 	printDraftLinkHints(courseID, sources, summaries)
@@ -367,8 +367,10 @@ func printManageBodyPreview(p ManageBodyPreview, isJSON bool) error {
 }
 
 // runManageTx hands a built body to the shared transaction lifecycle, reading
-// the transaction flags registered by addManageTxFlags.
-func runManageTx(cmd *cobra.Command, cfg *config.Config, c *client.Client, endpoint, txType, instanceID string, body interface{}, doneMsg string) error {
+// the transaction flags registered by addManageTxFlags. beforeSubmit, when not
+// nil, runs once the transaction is signed and before it is submitted; its
+// error stops the lifecycle with nothing submitted.
+func runManageTx(cmd *cobra.Command, cfg *config.Config, c *client.Client, endpoint, txType, instanceID string, body interface{}, beforeSubmit func(context.Context) error, doneMsg string) error {
 	skeyPath, _ := cmd.Flags().GetString("skey")
 	submitURL, _ := cmd.Flags().GetString("submit-url")
 	headers, _ := cmd.Flags().GetStringArray("submit-header")
@@ -402,17 +404,18 @@ func runManageTx(cmd *cobra.Command, cfg *config.Config, c *client.Client, endpo
 	}
 
 	result, err := executeTxLifecycle(cmd.Context(), c, cfg, TxLifecycleParams{
-		Endpoint:   endpoint,
-		Body:       body,
-		SkeyPath:   skeyPath,
-		TxType:     txType,
-		InstanceID: instanceID,
-		Metadata:   metadata,
-		NoWait:     noWait,
-		Timeout:    timeout,
-		SubmitURL:  submitURL,
-		Headers:    headers,
-		Warnings:   warnings,
+		Endpoint:     endpoint,
+		Body:         body,
+		SkeyPath:     skeyPath,
+		TxType:       txType,
+		InstanceID:   instanceID,
+		Metadata:     metadata,
+		NoWait:       noWait,
+		Timeout:      timeout,
+		SubmitURL:    submitURL,
+		Headers:      headers,
+		Warnings:     warnings,
+		BeforeSubmit: beforeSubmit,
 	})
 	if err != nil {
 		return err

@@ -45,8 +45,8 @@ Reward assets are inside the identity, not metadata alongside it — changing wh
 ## Cross-cutting
 
 ### Instance
-A Course or Project as a distinct on-chain deployment, created before any of its modules or tasks exist. Instance creation is the one place in the domain where an off-chain record is bound to its on-chain counterpart by carrying a transaction hash forward as an explicit link, rather than by content-derived identity.
+A Course or Project as a distinct on-chain deployment, created before any of its modules or tasks exist. Its off-chain record is bound to its on-chain counterpart by registering it under its id (`course_id` or `project_id`) once it exists on chain, rather than by content-derived identity. The Andamio API used to bind it by carrying the creation transaction hash forward (`pending_tx_hash`); it no longer takes one.
 
 ## Flagged ambiguities
 
-- "Hash" is used for two structurally different things: a content-derived *identity* that links two records (SLT Hash, Task Hash) and a transaction hash used as a *correlation identifier* at Instance creation. These are not interchangeable — see `docs/solutions/architecture/content-hash-vs-pending-tx-hash-linking-mechanisms.md`.
+- "Hash" is used for two structurally different things: a content-derived *identity* that links two records (SLT Hash, Task Hash) and, formerly, a transaction hash used as a *correlation identifier* at Instance creation. These are not interchangeable — see `docs/solutions/architecture/content-hash-vs-pending-tx-hash-linking-mechanisms.md`.

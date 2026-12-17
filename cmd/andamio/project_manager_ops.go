@@ -43,8 +43,7 @@ The --output json envelope passes the gateway response through verbatim, so
 downstream filters can branch on commitment_status, source, or task_outcome.
 For example, to surface only rows still awaiting assessment — defined as
 "no decision yet recorded" rather than matching a specific commitment_status
-value (which can grow as the gateway adds non-terminal states like
-PENDING_TX_*):
+value, so the filter holds if the gateway adds a status:
 
   andamio project manager commitments --project-id <id> --output json \
     | jq '.data[] | select(.content.task_outcome == null)'
