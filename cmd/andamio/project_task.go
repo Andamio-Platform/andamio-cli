@@ -73,7 +73,9 @@ var projectTaskUpdateCmd = &cobra.Command{
 	Short: "Update a task by index",
 	Long: `Update a task's fields by its index.
 
-Requires --project-id flag. Only specified flags are updated.
+Requires --project-id flag. Only specified flags are updated. A task that was
+removed on chain is APPROVED and cannot be updated: return it to draft first
+with 'andamio project task return-to-draft'.
 
 Requires user authentication via 'andamio user login'.`,
 	Args: cobra.ExactArgs(1),
@@ -83,7 +85,9 @@ Requires user authentication via 'andamio user login'.`,
 var projectTaskDeleteCmd = &cobra.Command{
 	Use:   "delete <index>",
 	Short: "Delete a draft task by index",
-	Long: `Delete a draft task by its index.
+	Long: `Delete a draft task by its index. A task that was removed on chain is
+APPROVED and cannot be deleted: return it to draft first with
+'andamio project task return-to-draft'.
 
 Requires --project-id flag.
 

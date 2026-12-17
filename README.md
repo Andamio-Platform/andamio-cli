@@ -261,6 +261,7 @@ want that.
 - `project task create <project-id>` — Create a task (`--title`, `--lovelace`, `--expiration` required; `--github-issue` optional)
 - `project task update <index> --project-id <id>` — Update task fields
 - `project task delete <index> --project-id <id>` — Delete a DRAFT task
+- `project task return-to-draft <index> --project-id <id>` — Return an APPROVED task that is not on chain to DRAFT
 - `project task export <project-id>` — Export tasks to `tasks/<slug>/` as Markdown files
 - `project task import <project-id>` — Import tasks from Markdown files (`--dry-run` supported)
 - `project task mint <project-id> --alias <you> --index <n>` — Mint DRAFT tasks on-chain (`tasks_manage` transaction, body built from the drafts)
@@ -596,6 +597,9 @@ andamio project task update 1 --project-id "$PROJECT_ID" --lovelace 7000000
 
 # Delete a DRAFT task
 andamio project task delete 1 --project-id "$PROJECT_ID"
+
+# After removing a task on chain, return it to DRAFT to change or delete it
+andamio project task return-to-draft 1 --project-id "$PROJECT_ID"
 ```
 
 ### Link to a GitHub Issue

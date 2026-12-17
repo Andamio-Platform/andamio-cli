@@ -554,7 +554,7 @@ func isMintableTaskStatus(status string) bool {
 type taskHashItem struct {
 	Index       int    `json:"index"`
 	Status      string `json:"status"`
-	SetTaskHash string `json:"set_task_hash"`
+	SetTaskHash string `json:"set_task_hash,omitempty"`
 }
 
 // taskHashItems lists the tasks whose hash the command sets before
@@ -569,6 +569,40 @@ func taskHashItems(summaries []MintTaskSummary) []taskHashItem {
 	return items
 }
 
+// postTaskStatuses sends items to the manager batch-status route and returns
+// its per-task results, in request order. The list is empty when the answer
+// holds none.
+func postTaskStatuses(ctx context.Context, c *client.Client, contributorStateID string, items []taskHashItem) ([]interface{}, error) {
+	payload := map[string]interface{}{
+		"contributor_state_id": contributorStateID,
+		"tasks":                items,
+	}
+	var resp map[string]interface{}
+	if err := c.Post(ctx, taskBatchStatusPath, payload, &resp); err != nil {
+		return nil, err
+	}
+	results, ok := resp["results"].([]interface{})
+	if !ok {
+		if data, isMap := resp["data"].(map[string]interface{}); isMap {
+			results, _ = data["results"].([]interface{})
+		}
+	}
+	return results, nil
+}
+
+// taskStatusFailure returns why one batch-status result failed, or "" when it
+// succeeded.
+func taskStatusFailure(result interface{}) string {
+	r, _ := result.(map[string]interface{})
+	if success, _ := r["success"].(bool); success {
+		return ""
+	}
+	if reason, _ := r["error"].(string); reason != "" {
+		return reason
+	}
+	return "no reason given"
+}
+
 // setTaskHashes sets each task's hash and approves it through the manager
 // batch-status route, the only way to link a task record to its task on chain.
 //
@@ -577,33 +611,19 @@ func taskHashItems(summaries []MintTaskSummary) []taskHashItem {
 // an error). Any failed task is an error naming each one, so the caller
 // submits nothing.
 func setTaskHashes(ctx context.Context, c *client.Client, projectID, contributorStateID string, items []taskHashItem) error {
-	payload := map[string]interface{}{
-		"contributor_state_id": contributorStateID,
-		"tasks":                items,
-	}
-	var resp map[string]interface{}
-	if err := c.Post(ctx, taskBatchStatusPath, payload, &resp); err != nil {
+	results, err := postTaskStatuses(ctx, c, contributorStateID, items)
+	if err != nil {
 		return fmt.Errorf("failed to set task hashes: %w", err)
 	}
-	results, ok := resp["results"].([]interface{})
-	if !ok {
-		if data, isMap := resp["data"].(map[string]interface{}); isMap {
-			results, ok = data["results"].([]interface{})
-		}
-	}
-	if !ok || len(results) != len(items) {
+	if len(results) != len(items) {
 		return fmt.Errorf("failed to set task hashes: the API answered %d result(s) for %d task(s), so which tasks were approved is unknown; nothing was submitted. Check with: andamio project task list %s", len(results), len(items), projectID)
 	}
 
 	var failed []string
-	for i, raw := range results {
-		r, _ := raw.(map[string]interface{})
-		if success, _ := r["success"].(bool); success {
-			continue
-		}
-		reason, _ := r["error"].(string)
+	for i, result := range results {
+		reason := taskStatusFailure(result)
 		if reason == "" {
-			reason = "no reason given"
+			continue
 		}
 		failed = append(failed, fmt.Sprintf("  task %d: %s", items[i].Index, reason))
 	}

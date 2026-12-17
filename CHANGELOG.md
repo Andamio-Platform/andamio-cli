@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+
+- **`project task return-to-draft` frees a task that was removed on chain** (#243). The task's record stays `APPROVED` after the removal, and the API updates and deletes only a `DRAFT`, so `project task update` and `project task delete` both failed on it. The command moves it back to `DRAFT` through `POST /v2/project/manager/tasks/batch-status`. A task that is on chain or already a draft is refused with exit 6 and nothing changes. JSON output is `{project_id, task_index, task_status}`.
+
 ## [1.4.0] - 2026-12-17
 
 Andamio API: 2.8.0

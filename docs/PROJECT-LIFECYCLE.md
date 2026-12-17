@@ -91,6 +91,9 @@ A task record is linked to its task on chain only by its task hash, set with
 `set_task_hash`). Moving a task back to DRAFT keeps its hash. A task on chain
 cannot return to DRAFT or change its hash.
 
+A task stays APPROVED after it is removed on chain. Return it to DRAFT with
+`project task return-to-draft` to update, delete or mint it again.
+
 Import skips non-DRAFT tasks with a status-specific message.
 
 ## Task Management
@@ -177,6 +180,9 @@ andamio project task update <task-index> --project-id <project-id> \
 
 # Delete a draft task
 andamio project task delete <task-index> --project-id <project-id>
+
+# Return a task that was removed on chain to draft
+andamio project task return-to-draft <task-index> --project-id <project-id>
 ```
 
 ## Task Commitment Lifecycle
