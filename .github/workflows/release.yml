@@ -19,6 +19,10 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # Holds the GitHub App credentials used to open the Homebrew cask PR. The
+    # environment's deployment rule, set in the repository settings, limits it
+    # to v* tags.
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +51,20 @@ jobs:
           echo "Release notes for $VERSION:"
           cat "$RUNNER_TEMP/release-notes.md"
 
+      # A token for the cask PR on homebrew-tap, minted per run from the
+      # andamio-homebrew-tap GitHub App. It is limited to that repository and
+      # these two permissions, and is revoked when the job ends.
+      - name: Mint the homebrew-tap token
+        id: tap-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: Andamio-Platform
+          repositories: homebrew-tap
+          permission-contents: write
+          permission-pull-requests: write
+
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           # Exact version so the code that runs at release time only changes
@@ -55,7 +73,7 @@ jobs:
           args: release --clean --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          HOMEBREW_TAP_APP_TOKEN: ${{ steps.tap-token.outputs.token }}
 
       # Publishes provenance for every downloadable file. Attestations live in
       # GitHub's attestation store, keyed by digest, so this runs after the
