@@ -207,6 +207,7 @@ Submissions carry two evidence fields:
 | `project task create <project-id>` | jwt | Create task (flags: --title, --lovelace, --expiration, --content, --content-file, --github-issue) |
 | `project task update <index> --project-id <id>` | jwt | Update task fields |
 | `project task delete <index> --project-id <id>` | jwt | Delete draft task |
+| `project task return-to-draft <index> --project-id <id>` | jwt | Return an APPROVED task that is not on chain to DRAFT |
 | `project task export <project-id>` | jwt | Export tasks to Markdown files |
 | `project task import <project-id>` | jwt | Import tasks from Markdown (--dry-run supported) |
 
