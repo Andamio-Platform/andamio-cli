@@ -62,7 +62,7 @@ homebrew_casks:
   - repository:
       owner: Andamio-Platform
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+      token: "{{ .Env.HOMEBREW_TAP_APP_TOKEN }}"
       # The tap's main requires a PR, so each release opens one instead of pushing.
       pull_request:
         enabled: true
