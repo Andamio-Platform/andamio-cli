@@ -64,7 +64,8 @@ var courseImportCmd = &cobra.Command{
 	Long: `Import a compiled module directory to update an existing course module.
 
 The directory should contain:
-  - outline.md (with YAML frontmatter: title, code)
+  - outline.md (with YAML frontmatter: title, code), listing the SLTs as
+    numbered items under a "## SLTs" heading
   - lesson-N.md files (one per SLT). A lesson may open with YAML frontmatter
     holding video_url: a URL sets the lesson's video, an empty value clears
     it, and no key leaves it unchanged. The Andamio app embeds YouTube links
@@ -639,7 +640,7 @@ func readCompiledModule(dir string) (*ImportData, error) {
 
 	// Warn if lesson count doesn't match SLT count (lessons are optional per format guide)
 	if len(data.Lessons) > len(data.SLTs) {
-		return nil, fmt.Errorf("found %d lesson files but outline only lists %d SLTs", len(data.Lessons), len(data.SLTs))
+		return nil, fmt.Errorf("found %d lesson files but outline only lists %d SLTs (expected a '## SLTs' section with numbered items)", len(data.Lessons), len(data.SLTs))
 	}
 	if len(data.Lessons) < len(data.SLTs) && len(data.Lessons) > 0 {
 		if output.GetFormat() != output.FormatJSON {
